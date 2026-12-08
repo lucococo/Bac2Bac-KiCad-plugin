@@ -1,0 +1,7 @@
+config.ini
+*.bak
+__pycache__/
+.pytest_cache/
+farnell_cache.json
+dist/
+*.tmp
