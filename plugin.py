@@ -144,7 +144,7 @@ class DialogueResultats(wx.Dialog):
         exclus = self.analyse.exclus
         resume = (
             f"{n(montes)} composants à monter : {n(trouves) - n(hors)} trouvés dans l'inventaire, "
-            f"{n(hors)} hors servante ({', '.join(self.config.prefixes_hors_servante)}), "
+            f"{n(hors)} hors servante ({', '.join(self.analyse.hors_servante)}), "
             f"{n(manquants)} non trouvés  ·  {n(dnp)} non montés  ·  {len(alertes)} alerte(s)"
         )
         if exclus:

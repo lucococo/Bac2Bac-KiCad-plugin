@@ -30,6 +30,7 @@ class Analyse:
     composants: List[Composant]
     lignes: List[LigneBom]
     exclus: List[Composant] = field(default_factory=list)  # points de test… (config.ini)
+    hors_servante: tuple = ()  # types jamais rangés dans les tiroirs
 
     @property
     def champs_par_ref(self) -> Dict[str, Dict[str, str]]:
@@ -43,7 +44,8 @@ def analyser(composants: List[Composant], config: Config) -> Analyse:
     exclus = [c for c in composants if c.type in exclus_types]
     inventaire = charger(config.chemin_inventaire, config.bacs_par_tiroir)
     index = inventaire.index(config.prefixes_hors_servante)
-    return Analyse(gardes, grouper(index.chercher_tous(gardes)), exclus)
+    return Analyse(gardes, grouper(index.chercher_tous(gardes)), exclus,
+                   inventaire.types_hors_servante(config.prefixes_hors_servante))
 
 
 @dataclass

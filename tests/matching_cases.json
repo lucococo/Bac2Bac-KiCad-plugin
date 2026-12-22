@@ -13,6 +13,7 @@
     ["D_SOD-323_HandSoldering", "SOD-323"], ["QFN-32-1EP_5x5mm", "QFN-32"], ["SOT-23-3", "SOT-23"],
     ["SOT95P280X90-5N", "SOT-23-5"], ["CP_Elec_6.3x5.4", "ELEC_6.3X5.4"], ["", ""]
   ],
+  "outsideTypes": ["J"],
   "stock": [
     { "bac": "A1", "type": "R", "valeur": "10k", "boitier": "0603", "mpn": "RES-10K" },
     { "bac": "A2", "type": "R", "valeur": "4k7", "boitier": "0603", "tolerance": "1%", "puissance": "1/10W" },
@@ -25,7 +26,8 @@
     { "bac": "E2", "type": "U", "valeur": "LM358", "boitier": "SOIC-8" },
     { "bac": "E3", "type": "U", "valeur": "LDO33", "boitier": "SOT-23" },
     { "bac": "E4", "type": "PS", "valeur": "DCDC-5V", "boitier": "" },
-    { "bac": "A9", "type": "R", "valeur": "22k", "boitier": "" }
+    { "bac": "A9", "type": "R", "valeur": "22k", "boitier": "" },
+    { "bac": "D9", "type": "J", "valeur": "SMA", "boitier": "SMA_Edge", "mpn": "CON-SMA" }
   ],
   "parts": [
     { "name": "same value written differently", "ref": "R1", "value": "4.7k", "footprint": "R_0603_1608Metric", "bins": ["A2"], "via": "value" },
@@ -47,6 +49,8 @@
     { "name": "SOT-23-5 is not SOT-23", "ref": "U4", "value": "LDO33", "footprint": "SOT-23-5", "bins": [], "via": null },
     { "name": "LED and D are the same kind for an MPN", "ref": "D1", "value": "Green", "footprint": "LED_0805_2012Metric", "mpn": "LED-GREEN", "bins": ["D1"], "via": "mpn" },
     { "name": "non-passive stocked without package, by its name", "ref": "PS1", "value": "DCDC-5V", "footprint": "Converter_DCDC_THT", "bins": ["E4"], "via": "value" },
-    { "name": "unknown part", "ref": "U5", "value": "XYZ", "footprint": "SOIC-8_3.9x4.9mm_P1.27mm", "mpn": "XYZ-1", "farnell": "1", "bins": [], "via": null }
+    { "name": "unknown part", "ref": "U5", "value": "XYZ", "footprint": "SOIC-8_3.9x4.9mm_P1.27mm", "mpn": "XYZ-1", "farnell": "1", "bins": [], "via": null },
+    { "name": "connector without a stock line is outside", "ref": "J1", "value": "USB_C", "footprint": "USB_C_Receptacle", "bins": [], "via": null, "outside": true },
+    { "name": "connector with a bin is outside, its line is found", "ref": "J2", "value": "SMA", "footprint": "SMA_Edge", "mpn": "CON-SMA", "bins": ["D9"], "via": "mpn", "outside": true }
   ]
 }
