@@ -6,7 +6,7 @@ Outside KiCad (tests, add_parts.py), importing the package registers nothing.
 
 import os
 
-__version__ = "1.0.0"  # read by build_package.py (metadata.json of the PCM)
+__version__ = "1.1.0"  # read by build_package.py (metadata.json of the PCM)
 
 try:
     import pcbnew  # noqa: F401  (only exists in KiCad's Python)
