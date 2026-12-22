@@ -2,8 +2,8 @@ import codecs
 
 import pytest
 
-from servante_ibom.inventaire import InventaireModifie, charger, formater_valeur
-from servante_ibom.matching import parse_valeur
+from bac2bac_kicad.inventaire import InventaireModifie, charger, formater_valeur
+from bac2bac_kicad.matching import parse_valeur
 
 
 @pytest.mark.parametrize(

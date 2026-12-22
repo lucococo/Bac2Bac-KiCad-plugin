@@ -13,9 +13,9 @@ try:
 except ImportError:
     pcbnew = None
 
-# SERVANTE_IBOM_SANS_PLUGIN=1 : Python de KiCad sans interface (essais), où l'enregistrement
+# BAC2BAC_KICAD_NO_PLUGIN=1 : Python de KiCad sans interface (essais), où l'enregistrement
 # d'un ActionPlugin déclenche une assertion bloquante.
-if pcbnew is not None and not os.environ.get("SERVANTE_IBOM_SANS_PLUGIN"):
-    from .plugin import ServanteIbomPlugin
+if pcbnew is not None and not os.environ.get("BAC2BAC_KICAD_NO_PLUGIN"):
+    from .plugin import Bac2BacPlugin
 
-    ServanteIbomPlugin().register()
+    Bac2BacPlugin().register()

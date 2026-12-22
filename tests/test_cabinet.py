@@ -5,11 +5,11 @@ from datetime import datetime
 
 import pytest
 
-from servante_ibom.ajout import Saisie
-from servante_ibom.cabinet import cabinet_path, journal_path, load_cabinet
-from servante_ibom.inventaire import charger
-from servante_ibom.journal import log_additions
-from servante_ibom.matching import Composant, Entree
+from bac2bac_kicad.ajout import Saisie
+from bac2bac_kicad.cabinet import cabinet_path, journal_path, load_cabinet
+from bac2bac_kicad.inventaire import charger
+from bac2bac_kicad.journal import log_additions
+from bac2bac_kicad.matching import Composant, Entree
 
 
 @pytest.fixture

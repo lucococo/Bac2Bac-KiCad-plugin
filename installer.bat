@@ -1,24 +1,27 @@
 @echo off
-rem Installe Bac2Bac KiCad plugin dans KiCad 10 par une jonction (lien de dossier) :
-rem KiCad charge directement ce dossier ; une modification est prise en compte au
-rem redemarrage de KiCad, ou via Outils > Plugins externes > Actualiser les plugins.
-rem Desinstaller : supprimer le dossier servante_ibom dans scripting\plugins
-rem (cela ne supprime que le lien, pas ce dossier-ci).
+rem Installs Bac2Bac KiCad plugin in KiCad 10 with a junction (folder link): KiCad loads
+rem this folder directly. A change is picked up when KiCad restarts, or with
+rem Tools > External Plugins > Refresh Plugins.
+rem To uninstall: delete the folder bac2bac_kicad in scripting\plugins
+rem (this only deletes the link, not this folder).
 
 setlocal
 set "SOURCE=%~dp0"
 set "SOURCE=%SOURCE:~0,-1%"
 set "PLUGINS=%USERPROFILE%\Documents\KiCad\10.0\scripting\plugins"
-set "CIBLE=%PLUGINS%\servante_ibom"
+set "TARGET=%PLUGINS%\bac2bac_kicad"
+set "OLD=%PLUGINS%\servante_ibom"
 
 if not exist "%PLUGINS%" (
-    echo Dossier des plugins KiCad introuvable : %PLUGINS%
+    echo KiCad plugin folder not found: %PLUGINS%
     exit /b 1
 )
-if exist "%CIBLE%" (
-    echo Deja installe : %CIBLE%
+rem Link made by version 1.0. Without /s, rmdir removes a link but never a folder with files in it.
+if exist "%OLD%" rmdir "%OLD%"
+if exist "%TARGET%" (
+    echo Already installed: %TARGET%
     exit /b 0
 )
-mklink /J "%CIBLE%" "%SOURCE%"
+mklink /J "%TARGET%" "%SOURCE%"
 if errorlevel 1 exit /b 1
-echo Installe. Redemarrez KiCad ou actualisez les plugins dans l'editeur de PCB.
+echo Installed. Restart KiCad, or refresh the plugins in the PCB editor.

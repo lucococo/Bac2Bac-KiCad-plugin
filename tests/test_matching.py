@@ -1,6 +1,6 @@
 import pytest
 
-from servante_ibom.matching import (
+from bac2bac_kicad.matching import (
     Composant,
     Entree,
     Index,
@@ -256,7 +256,7 @@ def test_mpn_copie_colle_rejete():
     c = Composant("C5", "47p", "Capacitor_SMD:C_0805_2012Metric", {"Ref_manufacturer": "C1206C104J5RACTU"})
     r = idx.chercher(c)
     assert (r.methode, r.bac) == ("triplet", "A20")
-    assert r.alertes and "valeur" in r.alertes[0]
+    assert r.alertes and "value" in r.alertes[0]
 
 
 def test_mpn_d_un_autre_type_rejete():
@@ -301,4 +301,4 @@ def test_boitier_different_signale_sans_rejet():
     c = Composant("R28", "50", "Resistor_SMD:R_0805_2012Metric", {"Ref_manufacturer": "FC1206K50R0FST0"})
     r = idx.chercher(c)
     assert r.bac == "A09"
-    assert "boîtier 0805 ≠ 1206" in r.alertes[0]
+    assert "package 0805 ≠ 1206" in r.alertes[0]

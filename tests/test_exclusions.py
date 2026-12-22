@@ -2,11 +2,11 @@
 
 from pathlib import Path
 
-from servante_ibom.bom_export import grouper
-from servante_ibom.config import Config, charger_config
-from servante_ibom.generation import analyser
-from servante_ibom.lancer_ibom import commande_ibom
-from servante_ibom.matching import Composant, Entree, Index
+from bac2bac_kicad.bom_export import grouper
+from bac2bac_kicad.config import Config, charger_config
+from bac2bac_kicad.generation import analyser
+from bac2bac_kicad.lancer_ibom import commande_ibom
+from bac2bac_kicad.matching import Composant, Entree, Index
 
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 SMA = "Connector_Coaxial:SMA_Amphenol_132134-11_Vertical"
@@ -113,8 +113,8 @@ def test_blacklist_sans_ini_ni_prefixe(tmp_path):
 
 
 def test_ajout_propose_carte_pour_un_connecteur(tmp_path):
-    from servante_ibom.ajout import Saisie
-    from servante_ibom.inventaire import charger
+    from bac2bac_kicad.ajout import Saisie
+    from bac2bac_kicad.inventaire import charger
 
     f = tmp_path / "bacs.csv"
     f.write_text("bac,type,valeur,boitier,mpn,farnell\nA1,R,1k,0805,,\n", encoding="utf-8")

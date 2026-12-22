@@ -1,0 +1,51 @@
+# Builds the Plugin and Content Manager package and publishes it as a GitHub Release
+# whenever a version tag is pushed (same steps as the Bac2Bac app):
+#
+#   1. bump __version__ in __init__.py (e.g. 1.1.0) and commit
+#   2. git tag v1.1.0
+#   3. git push && git push origin v1.1.0
+#
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write # needed to create the release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: bac2bac_kicad
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: bac2bac_kicad # the folder is the Python package: the tests import it by this name
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check that the tag matches __version__
+        run: |
+          v=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' __init__.py)
+          if [ "v$v" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match __version__ $v"
+            exit 1
+          fi
+
+      - run: pip install pytest pillow
+
+      - run: python -m pytest
+
+      - name: Build the package
+        run: python construire_paquet.py
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: bac2bac_kicad/dist/bac2bac_kicad_plugin-*.zip
+          generate_release_notes: true

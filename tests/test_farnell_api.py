@@ -8,7 +8,7 @@ import urllib.parse
 
 import pytest
 
-from servante_ibom.farnell_api import (
+from bac2bac_kicad.farnell_api import (
     ClientFarnell,
     FarnellErreur,
     Produit,
@@ -90,7 +90,7 @@ class FausseApi:
 
 @pytest.fixture(autouse=True)
 def sans_attente(monkeypatch):
-    monkeypatch.setattr("servante_ibom.farnell_api.INTERVALLE_MIN", 0)
+    monkeypatch.setattr("bac2bac_kicad.farnell_api.INTERVALLE_MIN", 0)
 
 
 def client(api, tmp_path=None, cle=CLE):
@@ -210,13 +210,13 @@ def test_hors_ligne_sans_cache():
 
 def test_cle_refusee():
     erreur = urllib.error.HTTPError("https://api", 403, "Forbidden", {}, io.BytesIO(b""))
-    with pytest.raises(FarnellErreur, match="clé API refusée"):
+    with pytest.raises(FarnellErreur, match="API key refused"):
         client(FausseApi({}, erreur=erreur)).par_mpn("BSS138")
 
 
 def test_sans_cle():
     api = FausseApi({})
-    with pytest.raises(FarnellErreur, match="pas de clé"):
+    with pytest.raises(FarnellErreur, match="no Farnell API key"):
         client(api, cle="").par_code("1828921")
     assert api.appels == []
 

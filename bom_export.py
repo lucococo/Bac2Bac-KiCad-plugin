@@ -55,7 +55,7 @@ class LigneBom:
         return ", ".join(self.refs)
 
     def alertes_texte(self) -> List[str]:
-        return [f"{', '.join(refs)} : {message}" for message, refs in self.alertes.items()]
+        return [f"{', '.join(refs)}: {message}" for message, refs in self.alertes.items()]
 
     @property
     def mpn_ou_valeur(self) -> str:
@@ -159,10 +159,10 @@ def incoherences_produit(l: LigneBom, produit) -> List[str]:
     if l.type in TYPES_PASSIFS:
         vl, vp = parse_valeur(l.valeur), parse_valeur(produit.valeur)
         if vl is not None and vp is not None and f"{vl:.6g}" != f"{vp:.6g}":
-            pb.append(f"valeur {produit.valeur} ≠ {l.valeur}")
+            pb.append(f"value {produit.valeur} ≠ {l.valeur}")
     bp = normaliser_boitier(produit.boitier)
     if re.fullmatch(r"\d{4}", l.boitier or "") and re.fullmatch(r"\d{4}", bp) and bp != l.boitier:
-        pb.append(f"boîtier {bp} ≠ {l.boitier}")
+        pb.append(f"package {bp} ≠ {l.boitier}")
     criteres_produit = getattr(produit, "criteres", None)
     if criteres_produit is not None:
         pb.extend(l.criteres.ecarts(criteres_produit))
@@ -191,19 +191,19 @@ def verifier_farnell(lignes: List[LigneBom], verifier) -> List[str]:
             try:
                 deja[code] = verifier(code)
             except Exception as exc:  # API indisponible : codes gardés sans vérification
-                messages.append(f"Vérification des codes Farnell interrompue : {exc}")
+                messages.append(f"Check of the Farnell codes interrupted: {exc}")
                 break
         produit = deja[code]
         verifies += 1
         if produit is not None and getattr(produit, "vivant", True):
             continue
-        raison = f"plus commandable ({produit.statut})" if produit is not None else "introuvable chez Farnell"
-        source = "symbole" if l.source_farnell == "symbole" else "bacs.csv"
-        l.alertes[f"code Farnell {l.farnell} ({source}) périmé : {raison}"] = list(l.refs)
+        raison = f"no longer available ({produit.statut})" if produit is not None else "not found at Farnell"
+        source = "symbol" if l.source_farnell == "symbole" else "bacs.csv"
+        l.alertes[f"Farnell code {l.farnell} ({source}) outdated: {raison}"] = list(l.refs)
         l.farnell, l.source_farnell = "", ""
         perimes += 1
     if verifies:
-        messages.insert(0, f"{verifies} code(s) Farnell existant(s) vérifié(s), {perimes} périmé(s).")
+        messages.insert(0, f"{verifies} existing Farnell code(s) checked, {perimes} outdated.")
     return messages
 
 
@@ -225,26 +225,26 @@ def completer_farnell(lignes: List[LigneBom], chercher) -> List[str]:
             try:
                 deja[mpn.upper()] = chercher(mpn)
             except Exception as exc:  # API indisponible : on garde ce qu'on a
-                messages.append(f"Recherche Farnell interrompue : {exc}")
+                messages.append(f"Farnell search interrupted: {exc}")
                 break
         produit = deja[mpn.upper()]
         if not produit:
             continue
         if not getattr(produit, "vivant", True):
-            l.alertes[f"code Farnell {produit.sku} non retenu pour {mpn} : {produit.statut}"] = list(l.refs)
+            l.alertes[f"Farnell code {produit.sku} rejected for {mpn}: {produit.statut}"] = list(l.refs)
             continue
         pb = incoherences_produit(l, produit)
         if pb:
-            alerte = f"code Farnell {produit.sku} non retenu pour {mpn} : " + ", ".join(pb)
+            alerte = f"Farnell code {produit.sku} rejected for {mpn}: " + ", ".join(pb)
             l.alertes[alerte] = list(l.refs)
             continue
         l.farnell, l.source_farnell = produit.sku, "api"
     trouves = sum(1 for l in lignes if l.source_farnell == "api")
-    rejetes = sum(1 for l in lignes for a in l.alertes if a.startswith("code Farnell") and " non retenu " in a)
+    rejetes = sum(1 for l in lignes for a in l.alertes if a.startswith("Farnell code") and " rejected for " in a)
     if trouves:
-        messages.insert(0, f"{trouves} code(s) Farnell trouvé(s) par l'API.")
+        messages.insert(0, f"{trouves} Farnell code(s) found with the API.")
     if rejetes:
-        messages.append(f"{rejetes} code(s) Farnell non retenu(s) : MPN incohérent ou périmé (voir Alertes).")
+        messages.append(f"{rejetes} Farnell code(s) rejected: wrong or outdated MPN (see Warnings).")
     return messages
 
 
@@ -253,8 +253,8 @@ def completer_farnell(lignes: List[LigneBom], chercher) -> List[str]:
 # --------------------------------------------------------------------------------------
 
 ENTETE_BOM_FARNELL = [
-    "Code Farnell", "Quantité", "Qté par carte", "Références", "Valeur", "Boîtier", "Critères",
-    "Empreinte", "MPN", "Bac",
+    "Farnell code", "Quantity", "Qty per board", "References", "Value", "Package", "Ratings",
+    "Footprint", "MPN", "Bin",
 ]
 
 
@@ -287,7 +287,7 @@ def ecrire_bom_farnell(chemin, lignes: List[LigneBom], nombre_cartes: int = 1) -
 # --------------------------------------------------------------------------------------
 
 #: Champs ajoutés par le plugin dans l'iBom.
-CHAMPS_IBOM = ["Bac", "Farnell", "MPN"]
+CHAMPS_IBOM = ["Bin", "Farnell", "MPN"]
 CHAMP_DNP_IBOM = "kicad_dnp"
 
 
@@ -295,7 +295,7 @@ def ecrire_extra_data(chemin, lignes: List[LigneBom], champs_par_ref: Dict[str, 
     """Fichier XML au format de l'export BOM de KiCad, lu par iBom (--extra-data-file).
 
     iBom prend alors *tous* ses champs supplémentaires dans ce fichier : on y recopie donc les
-    champs des empreintes, puis on ajoute Bac, Farnell, MPN et le marqueur DNP.
+    champs des empreintes, puis on ajoute Bin, Farnell, MPN et le marqueur DNP.
     """
     from xml.etree import ElementTree as ET
 
@@ -306,7 +306,7 @@ def ecrire_extra_data(chemin, lignes: List[LigneBom], champs_par_ref: Dict[str, 
             champs = dict(champs_par_ref.get(ref, {}))
             for nom in ("Reference", "Value", "Footprint"):
                 champs.pop(nom, None)
-            champs.update({"Bac": l.bac, "Farnell": l.farnell, "MPN": l.mpn_ou_valeur})
+            champs.update({"Bin": l.bac, "Farnell": l.farnell, "MPN": l.mpn_ou_valeur})
             if l.non_monte:
                 champs[CHAMP_DNP_IBOM] = "DNP"
             comp = ET.SubElement(composants, "comp", ref=ref)

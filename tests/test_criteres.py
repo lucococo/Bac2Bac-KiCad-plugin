@@ -2,7 +2,7 @@
 
 import pytest
 
-from servante_ibom.matching import (
+from bac2bac_kicad.matching import (
     Composant,
     Criteres,
     Entree,
@@ -130,7 +130,7 @@ def test_technologie_identique_np0_egal_c0g():
 def test_aucun_bac_compatible():
     r = chercher("C1", "100n", C0805, Voltage="100V")
     assert not r.trouve and r.bac == "?"
-    assert any("bac B4 écarté : tension 50V < 100V" in a for a in r.alertes)
+    assert any("bin B4 excluded: voltage 50V < 100V" in a for a in r.alertes)
 
 
 def test_pas_d_alerte_si_un_bac_convient():
@@ -142,8 +142,8 @@ def test_tolerance_et_puissance():
     assert chercher("R1", "330", R1206, Technology="0.25W").bac == "A10"
     r = chercher("R1", "330", R1206, Tolerance="1%", Technology="0.25W")
     assert not r.trouve
-    assert any("tolérance 5% > 1%" in a for a in r.alertes)
-    assert any("puissance 0.125W < 0.25W" in a for a in r.alertes)
+    assert any("tolerance 5% > 1%" in a for a in r.alertes)
+    assert any("power 0.125W < 0.25W" in a for a in r.alertes)
 
 
 def test_ligne_sans_criteres_compatible_mais_apres():
@@ -163,14 +163,14 @@ def test_classement_criteres_confirmes_d_abord():
 def test_mpn_trouve_mais_critere_incompatible_signale():
     r = chercher("C2", "1u", C0805, MPN="GRM21BR71C105KA01L", Voltage="50V")
     assert r.methode == "mpn" and r.bac == "B9"
-    assert any("tension 16V < 50V (bac B9)" in a for a in r.alertes)
+    assert any("voltage 16V < 50V (bin B9)" in a for a in r.alertes)
 
 
 # --- Inventaire et saisie -------------------------------------------------------------
 
 
 def test_lecture_colonnes_criteres_excel(tmp_path):
-    from servante_ibom.inventaire import charger
+    from bac2bac_kicad.inventaire import charger
 
     f = tmp_path / "bacs.csv"
     f.write_bytes(
@@ -187,7 +187,7 @@ def test_lecture_colonnes_criteres_excel(tmp_path):
 
 
 def test_critere_sans_colonne_refuse(tmp_path):
-    from servante_ibom.inventaire import charger
+    from bac2bac_kicad.inventaire import charger
 
     f = tmp_path / "bacs.csv"
     f.write_text("bac,type,valeur,boitier,mpn,farnell\n", encoding="utf-8")
@@ -199,15 +199,15 @@ def test_critere_sans_colonne_refuse(tmp_path):
 
 
 def test_critere_inconnu(tmp_path):
-    from servante_ibom.inventaire import charger
+    from bac2bac_kicad.inventaire import charger
 
     with pytest.raises(TypeError):
         charger(tmp_path / "x.csv").nouvelle_entree("B5", "C", "100n", "0805", couleur="rouge")
 
 
 def test_ajout_demande_les_criteres(tmp_path):
-    from servante_ibom.ajout import Saisie
-    from servante_ibom.inventaire import charger
+    from bac2bac_kicad.ajout import Saisie
+    from bac2bac_kicad.inventaire import charger
 
     f = tmp_path / "bacs.csv"
     f.write_text(
@@ -225,14 +225,14 @@ def test_ajout_demande_les_criteres(tmp_path):
 
 
 def test_ajout_signale_les_colonnes_absentes(tmp_path):
-    from servante_ibom.ajout import Saisie
+    from bac2bac_kicad.ajout import Saisie
 
     f = tmp_path / "bacs.csv"
     f.write_text("bac,type,valeur,boitier,mpn,farnell\n", encoding="utf-8")
     reponses = iter(["CL21B104KBCNNNC", "C", "100n", "0805", "", "", ""])
     sortie = []
     Saisie(f, entree=lambda q: next(reponses), sortie=sortie.append).boucle()
-    assert any("pas de colonne tension, tolerance, technologie" in s for s in sortie)
+    assert any("has no column tension, tolerance, technologie" in s for s in sortie)
 
 
 # --- Farnell --------------------------------------------------------------------------
@@ -241,8 +241,8 @@ def test_ajout_signale_les_colonnes_absentes(tmp_path):
 def test_produit_farnell_et_controle_bom():
     from types import SimpleNamespace
 
-    from servante_ibom.bom_export import grouper, incoherences_produit
-    from servante_ibom.farnell_api import Produit
+    from bac2bac_kicad.bom_export import grouper, incoherences_produit
+    from bac2bac_kicad.farnell_api import Produit
 
     p = Produit(
         sku="1828921", mpn="C0603C104K3RACTU", description="KEMET - C0603C104K3RACTU - Condensateur",
@@ -254,7 +254,7 @@ def test_produit_farnell_et_controle_bom():
 
     c0603 = "Capacitor_SMD:C_0603_1608Metric"
     (ligne,) = grouper(Index([]).chercher_tous([Composant("C1", "100n", c0603, {"Voltage": "50V"})]))
-    assert incoherences_produit(ligne, p) == ["tension 25V < 50V"]
+    assert incoherences_produit(ligne, p) == ["voltage 25V < 50V"]
     (ligne,) = grouper(Index([]).chercher_tous([Composant("C1", "100n", c0603, {"Voltage": "16V"})]))
     assert incoherences_produit(ligne, p) == []
     # Produit sans critères (tests existants, SimpleNamespace) : pas de contrôle.
