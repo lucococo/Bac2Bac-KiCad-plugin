@@ -34,7 +34,7 @@ class LigneBom:
     bac: str
     farnell: str
     source_farnell: str  # "symbole", "inventaire" ou ""
-    methode: str  # "mpn", "triplet", "hors_servante", "non_monte" ou ""
+    methode: str  # "mpn", "farnell", "triplet", "valeur", "hors_servante", "non_monte" ou ""
     alertes: Dict[str, List[str]] = field(default_factory=dict)  # message -> références
     criteres: Criteres = field(default_factory=Criteres)  # tension, tolérance… demandées
 
@@ -44,7 +44,7 @@ class LigneBom:
 
     @property
     def trouve(self) -> bool:
-        return self.methode in ("mpn", "triplet", "hors_servante")
+        return self.methode in ("mpn", "farnell", "triplet", "valeur", "hors_servante")
 
     @property
     def non_monte(self) -> bool:
