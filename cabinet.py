@@ -18,7 +18,7 @@ class Cabinet:
     #: Number of bins of each drawer, in the order of the cabinet.
     capacities: Dict[str, int] = field(default_factory=dict)
     #: Location of the parts kept outside the drawers.
-    outside_label: str = "CARTE"
+    outside_label: str = "BOARD"
     #: Types (reference prefixes) never kept in the drawers: connectors.
     outside_types: Tuple[str, ...] = ("J",)
 
@@ -46,7 +46,7 @@ def load_cabinet(csv_path: Union[str, Path]) -> Optional[Cabinet]:
         types = data.get("outsideTypes")
         return Cabinet(
             {str(d["id"]).upper(): int(d["rows"]) * int(d["cols"]) for d in data["drawers"]},
-            str(data.get("outsideLabel") or "CARTE").strip().upper(),
+            str(data.get("outsideLabel") or "BOARD").strip().upper(),
             ("J",) if types is None else tuple(str(t).upper() for t in types),
         )
     except (ValueError, KeyError, TypeError, AttributeError) as exc:

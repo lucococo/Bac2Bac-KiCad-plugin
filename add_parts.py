@@ -307,7 +307,7 @@ class PartEntry:
                 if not self.confirm("Use this bin anyway?"):
                     continue
             occupants = stock.occupants(bin)
-            if occupants and is_cabinet_bin(bin):  # outside the cabinet (CARTE…): sharing is normal
+            if occupants and is_cabinet_bin(bin):  # outside the cabinet (BOARD…): sharing is normal
                 self.write(f"  Bin {bin} is already used:")
                 for e in occupants:
                     self.write(f"    {describe(e)}")

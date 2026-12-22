@@ -8,11 +8,10 @@ from pathlib import Path
 
 import pytest
 
-from bac2bac_kicad.stock import FRENCH_COLUMNS, format_value
+from bac2bac_kicad.stock import format_value
 from bac2bac_kicad.matching import Part, Entry, Index, normalize_package, parse_value
 
 CASES = json.loads((Path(__file__).parent / "matching_cases.json").read_text(encoding="utf-8"))
-ENGLISH = {french: name for name, french in FRENCH_COLUMNS.items()}
 METHODS = {"mpn": {"mpn"}, "farnell": {"farnell"}, "value": {"type_value_package", "type_value"}, None: {""}}
 
 
@@ -31,11 +30,11 @@ def test_package(footprint, package):
 @pytest.mark.parametrize("case", CASES["parts"], ids=lambda c: c["name"])
 def test_part(case):
     fields = {"MPN": case.get("mpn", ""), "Farnell": case.get("farnell", "")}
-    r = Index((Entry(**{ENGLISH.get(k, k): v for k, v in e.items()}) for e in CASES["stock"]), CASES["outsideTypes"]).find(
+    r = Index((Entry(**e) for e in CASES["stock"]), CASES["outsideTypes"]).find(
         Part(case["ref"], case["value"], case["footprint"], fields)
     )
     assert [e.bin for e in r.candidates] == case["bins"], r.warnings
     if case.get("outside"):
-        assert (r.method, r.bin) == ("outside", "CARTE")
+        assert (r.method, r.bin) == ("outside", "BOARD")
     else:
         assert r.method in METHODS[case["via"]]

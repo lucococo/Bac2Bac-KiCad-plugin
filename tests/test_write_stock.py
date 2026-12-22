@@ -91,7 +91,7 @@ def test_missing_file_created_with_its_header(tmp_path):
     stock.add(stock.new_entry("A1", "R", "10k", "0805"))
     assert stock.save() is None  # no .bak: nothing to back up
     assert f.read_text(encoding="utf-8") == (
-        "bac,type,valeur,boitier,mpn,farnell,tension,tolerance,technologie,puissance\n"
+        "bin,type,value,package,mpn,farnell,voltage,tolerance,technology,power\n"
         "A1,R,10k,0805,,,,,,\n"
     )
 
