@@ -42,7 +42,7 @@ jobs:
       - run: python -m pytest
 
       - name: Build the package
-        run: python construire_paquet.py
+        run: python build_package.py
 
       - name: Publish release
         uses: softprops/action-gh-release@v2

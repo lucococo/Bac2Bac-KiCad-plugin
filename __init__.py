@@ -1,20 +1,20 @@
-"""Bac2Bac KiCad plugin : plugin KiCad (éditeur de PCB), compagnon de l'application Bac2Bac.
+"""Bac2Bac KiCad plugin: plugin of KiCad's PCB editor, companion of the Bac2Bac app.
 
-Génère un iBom enrichi avec le bac de chaque composant dans la servante CMS et son code
-Farnell. Hors de KiCad (tests, ajout.py), l'import du package n'enregistre rien.
+Generates an iBom with the bin of every part in the component cabinet and its Farnell code.
+Outside KiCad (tests, add_parts.py), importing the package registers nothing.
 """
 
 import os
 
-__version__ = "1.0.0"  # reprise par construire_paquet.py (metadata.json du PCM)
+__version__ = "1.0.0"  # read by build_package.py (metadata.json of the PCM)
 
 try:
-    import pcbnew  # noqa: F401  (présent uniquement dans le Python de KiCad)
+    import pcbnew  # noqa: F401  (only exists in KiCad's Python)
 except ImportError:
     pcbnew = None
 
-# BAC2BAC_KICAD_NO_PLUGIN=1 : Python de KiCad sans interface (essais), où l'enregistrement
-# d'un ActionPlugin déclenche une assertion bloquante.
+# BAC2BAC_KICAD_NO_PLUGIN=1: KiCad's Python without a user interface (trials), where registering
+# an ActionPlugin triggers a blocking assertion.
 if pcbnew is not None and not os.environ.get("BAC2BAC_KICAD_NO_PLUGIN"):
     from .plugin import Bac2BacPlugin
 

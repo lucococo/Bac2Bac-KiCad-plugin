@@ -25,12 +25,12 @@ The stock list is the same plain CSV file (`bacs.csv`) that Bac2Bac reads and wr
 
 Click the toolbar button, then **Choose bacs.csv…** and pick your stock file (it can be on a network share or OneDrive, to share it with Bac2Bac and other users).
 
-Settings are stored in `%APPDATA%\bac2bac_kicad\config.ini`, so they survive plugin updates. The settings of version 1.0, in `%APPDATA%\servante_ibom`, are still used if you have them. To use the Farnell API, open that file and fill in:
+Settings are stored in `%APPDATA%\bac2bac_kicad\config.ini`, so they survive plugin updates. The settings of version 1.0, in `%APPDATA%\servante_ibom`, are still used if you have them, with their French names. To use the Farnell API, open that file and fill in:
 
 ```ini
 [farnell]
-cle_api = <your element14 API key>
-magasin = fr.farnell.com
+api_key = <your element14 API key>
+store = fr.farnell.com
 ```
 
 All the settings are described in [`config.example.ini`](config.example.ini): number of boards, output folder, reference prefixes to ignore (`TP`) or to keep out of the cabinet (`J`, connectors), and the paths of iBom and of KiCad's Python if they are not found automatically.
@@ -62,9 +62,9 @@ In order: the `Farnell` field of the symbol, the `farnell` column of the bin, th
 
 ### Settings shared with the app
 
-The Bac2Bac app keeps the cabinet setup in `bacs.cabinet.json`, next to `bacs.csv`. The plugin reads it: size of each drawer (to suggest a free bin), and which parts are always kept outside the cabinet (connectors). Without this file, the plugin uses `bacs_par_tiroir` and `hors_servante` of `config.ini`.
+The Bac2Bac app keeps the cabinet setup in `bacs.cabinet.json`, next to `bacs.csv`. The plugin reads it: size of each drawer (to suggest a free bin), and which parts are always kept outside the cabinet (connectors). Without this file, the plugin uses `bins_per_drawer` and `outside` of `config.ini`.
 
-Parts added with `ajout.py` are also written in `bacs.journal.md`, the journal of changes of the app.
+Parts added with `add_parts.py` are also written in `bacs.journal.md`, the journal of changes of the app.
 
 ## `bacs.csv`
 
@@ -80,17 +80,17 @@ The last four columns are optional. A location that is not a drawer letter + bin
 
 ### Adding parts after an order
 
-`ajout.py` adds received parts from the command line: type the Farnell code or the MPN, the API fills in the rest, the script suggests a free bin. It needs only Python 3.11 or newer (not KiCad), run from the plugin folder (`Documents\KiCad\10.0\3rdparty\plugins\fr_bac2bac_kicad`):
+`add_parts.py` adds received parts from the command line: type the Farnell code or the MPN, the API fills in the rest, the script suggests a free bin. It needs only Python 3.11 or newer (not KiCad), run from the plugin folder (`Documents\KiCad\10.0\3rdparty\plugins\fr_bac2bac_kicad`):
 
 ```sh
-python ajout.py
+python add_parts.py
 ```
 
 ## Development
 
 - `pytest` from this folder (the folder is a Python package, so clone it as `bac2bac_kicad`: `git clone https://github.com/lucococo/Bac2Bac-KiCad-plugin bac2bac_kicad`; tests do not need KiCad).
-- `installer.bat` links this folder into KiCad's plugin folder, so edits are picked up after *Refresh Plugins*.
-- `construire_paquet.py`, run with KiCad's `python.exe`, builds the Plugin and Content Manager package in `dist/`. The version is `__version__` in `__init__.py`.
+- `install.bat` links this folder into KiCad's plugin folder, so edits are picked up after *Refresh Plugins*.
+- `build_package.py`, run with KiCad's `python.exe`, builds the Plugin and Content Manager package in `dist/`. The version is `__version__` in `__init__.py`.
 - To publish a release, set `__version__`, commit, then `git tag v1.1.0` and `git push origin main v1.1.0`: GitHub Actions runs the tests, builds the package and publishes it.
 
 KiCad 11 will remove the SWIG Python API used to read the footprints: all KiCad access is isolated in `kicad_adapter.py`.
