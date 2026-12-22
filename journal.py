@@ -10,20 +10,20 @@ from pathlib import Path
 from typing import Iterable, Optional, Union
 
 from .cabinet import journal_path
-from .matching import Entree
+from .matching import Entry
 
-_EXTRA = ("mpn", "farnell", "tension", "tolerance", "technologie", "puissance")
+_EXTRA = ("mpn", "farnell", "voltage", "tolerance", "technology", "power")
 
 
-def describe_addition(e: Entree) -> str:
+def describe_addition(e: Entry) -> str:
     """R 10k 0805 → A12 (mpn RC0805FR-0710KL, farnell 9237755)"""
-    label = " ".join(x for x in (e.type, e.valeur or e.mpn, e.boitier) if x)
+    label = " ".join(x for x in (e.type, e.value or e.mpn, e.package) if x)
     extra = ", ".join(f"{name} {getattr(e, name)}" for name in _EXTRA if getattr(e, name))
-    return f"{label} → {e.bac}" + (f" ({extra})" if extra else "")
+    return f"{label} → {e.bin}" + (f" ({extra})" if extra else "")
 
 
 def log_additions(
-    csv_path: Union[str, Path], entries: Iterable[Entree], now: Optional[datetime] = None
+    csv_path: Union[str, Path], entries: Iterable[Entry], now: Optional[datetime] = None
 ) -> None:
     """Adds one entry to the journal, which is created if needed. OSError if it cannot be written."""
     lines = [" ".join(f"- [add] {describe_addition(e)}".split()) for e in entries]
@@ -38,7 +38,7 @@ def log_additions(
             "Line format: `- [kind] description`, kind = move, swap, add, edit, delete or drawer.\n"
         )
     count = f"{len(lines)} change{'s' if len(lines) > 1 else ''}"
-    text += f"\n## {now or datetime.now():%Y-%m-%d %H:%M:%S} — Added to {name} with ajout.py ({count})\n\n"
+    text += f"\n## {now or datetime.now():%Y-%m-%d %H:%M:%S} — Added to {name} with add_parts.py ({count})\n\n"
     text += "\n".join(lines) + "\n"
     with open(path, "a", encoding="utf-8", newline="") as f:
         f.write(text)

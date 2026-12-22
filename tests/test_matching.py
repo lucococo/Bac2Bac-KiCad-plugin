@@ -1,21 +1,21 @@
 import pytest
 
 from bac2bac_kicad.matching import (
-    Composant,
-    Entree,
+    Part,
+    Entry,
     Index,
-    cle_valeur,
-    normaliser_boitier,
-    normaliser_type,
-    parse_valeur,
+    value_key,
+    normalize_package,
+    normalize_type,
+    parse_value,
 )
 
 
-# --- Valeurs -------------------------------------------------------------------------
+# --- Values --------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "texte, attendu",
+    "text, expected",
     [
         ("4k7", 4700),
         ("4K7", 4700),
@@ -44,32 +44,32 @@ from bac2bac_kicad.matching import (
         ("100 ohm", 100),
     ],
 )
-def test_parse_valeur(texte, attendu):
-    assert parse_valeur(texte) == pytest.approx(attendu)
+def test_parse_value(text, expected):
+    assert parse_value(text) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
-    "texte", ["", None, "DNP", "STM32G431CBT6", "1N4148", "2N7002", "74HC00", "BC847", "4.7k5"]
+    "text", ["", None, "DNP", "STM32G431CBT6", "1N4148", "2N7002", "74HC00", "BC847", "4.7k5"]
 )
-def test_parse_valeur_non_numerique(texte):
-    assert parse_valeur(texte) is None
+def test_parse_value_not_a_number(text):
+    assert parse_value(text) is None
 
 
-def test_cle_valeur_equivalences():
-    assert cle_valeur("100n", "C") == cle_valeur("0.1uF", "C") == cle_valeur("100 nF", "C")
-    assert cle_valeur("4k7", "R") == cle_valeur("4700", "R")
-    assert cle_valeur("1M", "R") != cle_valeur("1m", "R")
+def test_value_key_equivalences():
+    assert value_key("100n", "C") == value_key("0.1uF", "C") == value_key("100 nF", "C")
+    assert value_key("4k7", "R") == value_key("4700", "R")
+    assert value_key("1M", "R") != value_key("1m", "R")
 
 
-def test_cle_valeur_non_passif_texte():
-    assert cle_valeur("stm32 g431", "U") == ("txt", "STM32G431")
+def test_value_key_of_a_non_passive_is_text():
+    assert value_key("stm32 g431", "U") == ("txt", "STM32G431")
 
 
-# --- Boîtiers ------------------------------------------------------------------------
+# --- Packages ------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
-    "empreinte, attendu",
+    "footprint, expected",
     [
         ("Capacitor_SMD:C_0603_1608Metric", "0603"),
         ("Resistor_SMD:R_0805_2012Metric_Pad1.20x1.40mm_HandSolder", "0805"),
@@ -86,102 +86,102 @@ def test_cle_valeur_non_passif_texte():
         ("Diode_SMD:D_SOD-123", "SOD-123"),
         ("Diode_SMD:D_SMA", "SMA"),
         ("Capacitor_SMD:CP_Elec_6.3x5.4", "ELEC_6.3X5.4"),
-        # Idempotence : la forme courte saisie dans bacs.csv reste identique.
+        # The short name written in bacs.csv stays the same.
         ("0603", "0603"),
         ("LQFP-48", "LQFP-48"),
         ("sot-23", "SOT-23"),
         ("", ""),
     ],
 )
-def test_normaliser_boitier(empreinte, attendu):
-    assert normaliser_boitier(empreinte) == attendu
+def test_normalize_package(footprint, expected):
+    assert normalize_package(footprint) == expected
 
 
 @pytest.mark.parametrize(
-    "ref, attendu",
+    "ref, expected",
     [("R12", "R"), ("C1", "C"), ("U3", "U"), ("IC2", "U"), ("LED1", "LED"), ("c", "C"), ("", "")],
 )
-def test_normaliser_type(ref, attendu):
-    assert normaliser_type(ref) == attendu
+def test_normalize_type(ref, expected):
+    assert normalize_type(ref) == expected
 
 
-# --- Recherche -----------------------------------------------------------------------
+# --- Search --------------------------------------------------------------------------
 
-INVENTAIRE = [
-    Entree("A17", "C", "100n", "0603", "GRM188R71H104KA93D", "1828921"),
-    Entree("A18", "C", "100nF", "0805", "", ""),
-    Entree("A03", "R", "4k7", "0603", "", "2059305"),
-    Entree("B12", "U", "", "LQFP-48", "STM32G431CBT6", "3369460"),
-    Entree("C01", "R", "10k", "0603", "", ""),
-    Entree("C02", "R", "10k", "0603", "", "9330399"),  # même composant dans deux bacs
+STOCK = [
+    Entry("A17", "C", "100n", "0603", "GRM188R71H104KA93D", "1828921"),
+    Entry("A18", "C", "100nF", "0805", "", ""),
+    Entry("A03", "R", "4k7", "0603", "", "2059305"),
+    Entry("B12", "U", "", "LQFP-48", "STM32G431CBT6", "3369460"),
+    Entry("C01", "R", "10k", "0603", "", ""),
+    Entry("C02", "R", "10k", "0603", "", "9330399"),  # same part in two bins
 ]
 
 
 @pytest.fixture
 def index():
-    return Index(INVENTAIRE)
+    return Index(STOCK)
 
 
-def test_triplet_valeur_ecrite_autrement(index):
-    r = index.chercher(Composant("C5", "0.1uF", "Capacitor_SMD:C_0603_1608Metric"))
-    assert r.methode == "triplet"
-    assert r.bac == "A17"
+def test_value_written_another_way(index):
+    r = index.find(Part("C5", "0.1uF", "Capacitor_SMD:C_0603_1608Metric"))
+    assert r.method == "type_value_package"
+    assert r.bin == "A17"
     assert r.farnell == "1828921"
 
 
-def test_triplet_distingue_les_boitiers(index):
-    r = index.chercher(Composant("C9", "100n", "Capacitor_SMD:C_0805_2012Metric"))
-    assert r.bac == "A18"
+def test_packages_are_told_apart(index):
+    r = index.find(Part("C9", "100n", "Capacitor_SMD:C_0805_2012Metric"))
+    assert r.bin == "A18"
     assert r.farnell == ""
 
 
-def test_ic_par_value(index):
-    r = index.chercher(Composant("U1", "STM32G431CBT6", "Package_QFP:LQFP-48_7x7mm_P0.5mm"))
-    assert r.methode == "mpn"
-    assert r.bac == "B12"
+def test_ic_by_value(index):
+    r = index.find(Part("U1", "STM32G431CBT6", "Package_QFP:LQFP-48_7x7mm_P0.5mm"))
+    assert r.method == "mpn"
+    assert r.bin == "B12"
 
 
-def test_champ_mpn_prioritaire(index):
-    c = Composant(
+def test_mpn_field_comes_first(index):
+    c = Part(
         "C2", "100n", "Capacitor_SMD:C_0603_1608Metric", {"mpn": "grm188r71h104ka93d"}
     )
-    r = index.chercher(c)
-    assert r.methode == "mpn"
-    assert r.bac == "A17"
+    r = index.find(c)
+    assert r.method == "mpn"
+    assert r.bin == "A17"
 
 
-def test_farnell_du_symbole_prioritaire(index):
-    c = Composant("R1", "4.7k", "Resistor_SMD:R_0603_1608Metric", {"Farnell": "1234567"})
-    r = index.chercher(c)
-    assert r.bac == "A03"
-    assert r.source_farnell == ("1234567", "symbole")
+def test_farnell_code_of_the_symbol_comes_first(index):
+    c = Part("R1", "4.7k", "Resistor_SMD:R_0603_1608Metric", {"Farnell": "1234567"})
+    r = index.find(c)
+    assert r.bin == "A03"
+    assert r.farnell_source == ("1234567", "symbol")
 
 
-def test_plusieurs_bacs(index):
-    r = index.chercher(Composant("R4", "10k", "Resistor_SMD:R_0603_1608Metric"))
-    assert r.bac == "C01, C02"
-    assert r.source_farnell == ("9330399", "inventaire")
+def test_several_bins(index):
+    r = index.find(Part("R4", "10k", "Resistor_SMD:R_0603_1608Metric"))
+    assert r.bin == "C01, C02"
+    assert r.farnell_source == ("9330399", "stock")
 
 
-def test_non_trouve(index):
-    r = index.chercher(Composant("R7", "220", "Resistor_SMD:R_0603_1608Metric"))
-    assert not r.trouve
-    assert r.bac == "?"
+def test_not_found(index):
+    r = index.find(Part("R7", "220", "Resistor_SMD:R_0603_1608Metric"))
+    assert not r.found
+    assert r.bin == "?"
     assert r.farnell == ""
 
 
-def test_valeur_passive_jamais_prise_pour_un_mpn():
-    # Une résistance de valeur « 100n » ne doit pas matcher un MPN « 100N ».
-    idx = Index([Entree("Z1", "U", "", "SOIC-8", "100N", "")])
-    r = idx.chercher(Composant("R1", "100n", "Resistor_SMD:R_0603_1608Metric"))
-    assert not r.trouve
+def test_passive_value_never_taken_for_an_mpn():
+    # A resistor with the value "100n" must not match the MPN "100N".
+    idx = Index([Entry("Z1", "U", "", "SOIC-8", "100N", "")])
+    r = idx.find(Part("R1", "100n", "Resistor_SMD:R_0603_1608Metric"))
+    assert not r.found
 
 
-# --- Cas réels : multi_analog_sampler_v0.kicad_pcb (KiCad 10) ---------------------------
+# --- Real cases: multi_analog_sampler_v0.kicad_pcb (KiCad 10) ----------------------------
 
 
 @pytest.mark.parametrize(
-    "valeur, attendu",
+    "value, expected",
     [
         ("47p", 47e-12),
         ("62p", 62e-12),
@@ -198,12 +198,12 @@ def test_valeur_passive_jamais_prise_pour_un_mpn():
         ("33R", 33),
     ],
 )
-def test_valeurs_projet_reel(valeur, attendu):
-    assert parse_valeur(valeur) == pytest.approx(attendu)
+def test_values_of_a_real_project(value, expected):
+    assert parse_value(value) == pytest.approx(expected)
 
 
 @pytest.mark.parametrize(
-    "empreinte, attendu",
+    "footprint, expected",
     [
         ("Injext_FP:D_SOD-323_HandSoldering", "SOD-323"),
         ("Diode_SMD:D_SOD-323_HandSoldering", "SOD-323"),
@@ -219,86 +219,86 @@ def test_valeurs_projet_reel(valeur, attendu):
         ("SOT95P280X100-3N", "SOT-23"),
     ],
 )
-def test_boitiers_projet_reel(empreinte, attendu):
-    assert normaliser_boitier(empreinte) == attendu
+def test_packages_of_a_real_project(footprint, expected):
+    assert normalize_package(footprint) == expected
 
 
-@pytest.mark.parametrize("nom_champ", ["Ref_manufacturer", "Ref_manfacturer", "Manufacturer Part Number"])
-def test_champs_mpn_du_projet(nom_champ):
-    idx = Index([Entree("A05", "C", "10u", "0805", "C3216X7R1V106M160AC", "")])
-    c = Composant("C7", "10uF", "Capacitor_SMD:C_0805_2012Metric", {nom_champ: "C3216X7R1V106M160AC"})
-    r = idx.chercher(c)
-    assert (r.methode, r.bac) == ("mpn", "A05")
+@pytest.mark.parametrize("field_name", ["Ref_manufacturer", "Ref_manfacturer", "Manufacturer Part Number"])
+def test_mpn_fields_of_the_project(field_name):
+    idx = Index([Entry("A05", "C", "10u", "0805", "C3216X7R1V106M160AC", "")])
+    c = Part("C7", "10uF", "Capacitor_SMD:C_0805_2012Metric", {field_name: "C3216X7R1V106M160AC"})
+    r = idx.find(c)
+    assert (r.method, r.bin) == ("mpn", "A05")
 
 
-def test_tous_les_champs_mpn_sont_essayes():
-    # IC1 : « Manufacturer Part Number » = ADP151AUJZ-3.3, Value = ADP151AUJZ-3.3-R7.
-    idx = Index([Entree("B03", "U", "", "SOT-23-5", "ADP151AUJZ-3.3-R7", "")])
-    c = Composant(
+def test_all_the_mpn_fields_are_tried():
+    # IC1: "Manufacturer Part Number" = ADP151AUJZ-3.3, Value = ADP151AUJZ-3.3-R7.
+    idx = Index([Entry("B03", "U", "", "SOT-23-5", "ADP151AUJZ-3.3-R7", "")])
+    c = Part(
         "IC1",
         "ADP151AUJZ-3.3-R7",
         "ICs And Semiconductors SMD:SOT95P280X90-5N",
         {"Manufacturer Part Number": "ADP151AUJZ-3.3", "Part Number": "ADP151AUJZ-3.3-R7"},
     )
-    r = idx.chercher(c)
-    assert r.bac == "B03"
-    assert r.alertes == []  # SOT95P280X90-5N reconnu comme SOT-23-5
+    r = idx.find(c)
+    assert r.bin == "B03"
+    assert r.warnings == []  # SOT95P280X90-5N recognized as SOT-23-5
 
 
-def test_mpn_copie_colle_rejete():
-    # C5 vaut 47p mais porte le MPN d'un 100 nF : il ne doit pas aller dans le bac du 100 nF.
+def test_copied_mpn_rejected():
+    # C5 is 47p but has the MPN of a 100 nF: it must not go to the bin of the 100 nF.
     idx = Index(
         [
-            Entree("A17", "C", "100n", "0805", "C1206C104J5RACTU", ""),
-            Entree("A20", "C", "47p", "0805", "", ""),
+            Entry("A17", "C", "100n", "0805", "C1206C104J5RACTU", ""),
+            Entry("A20", "C", "47p", "0805", "", ""),
         ]
     )
-    c = Composant("C5", "47p", "Capacitor_SMD:C_0805_2012Metric", {"Ref_manufacturer": "C1206C104J5RACTU"})
-    r = idx.chercher(c)
-    assert (r.methode, r.bac) == ("triplet", "A20")
-    assert r.alertes and "value" in r.alertes[0]
+    c = Part("C5", "47p", "Capacitor_SMD:C_0805_2012Metric", {"Ref_manufacturer": "C1206C104J5RACTU"})
+    r = idx.find(c)
+    assert (r.method, r.bin) == ("type_value_package", "A20")
+    assert r.warnings and "value" in r.warnings[0]
 
 
-def test_mpn_d_un_autre_type_rejete():
-    # C27 porte le MPN d'une LED.
-    idx = Index([Entree("D02", "LED", "Green", "1206", "VFJD1105W-5C63A-TR", "")])
-    c = Composant("C27", "1u", "Capacitor_SMD:C_0805_2012Metric", {"Ref_manufacturer": "VFJD1105W-5C63A-TR"})
-    r = idx.chercher(c)
-    assert not r.trouve
-    assert "type" in r.alertes[0]
+def test_mpn_of_another_type_rejected():
+    # C27 has the MPN of a LED.
+    idx = Index([Entry("D02", "LED", "Green", "1206", "VFJD1105W-5C63A-TR", "")])
+    c = Part("C27", "1u", "Capacitor_SMD:C_0805_2012Metric", {"Ref_manufacturer": "VFJD1105W-5C63A-TR"})
+    r = idx.find(c)
+    assert not r.found
+    assert "type" in r.warnings[0]
 
 
-def test_led_reference_d_acceptee():
-    idx = Index([Entree("D02", "LED", "Green", "1206", "VFJD1105W-5C63A-TR", "")])
-    c = Composant("D2", "Green", "LED_SMD:LED_1206_3216Metric", {"Ref_manfacturer": "VFJD1105W-5C63A-TR"})
-    r = idx.chercher(c)
-    assert (r.bac, r.alertes) == ("D02", [])
+def test_led_with_a_d_reference_accepted():
+    idx = Index([Entry("D02", "LED", "Green", "1206", "VFJD1105W-5C63A-TR", "")])
+    c = Part("D2", "Green", "LED_SMD:LED_1206_3216Metric", {"Ref_manfacturer": "VFJD1105W-5C63A-TR"})
+    r = idx.find(c)
+    assert (r.bin, r.warnings) == ("D02", [])
 
 
 @pytest.mark.parametrize(
-    "composant",
+    "part",
     [
-        Composant("C25", "DNP", "Capacitor_SMD:C_0805_2012Metric"),
-        Composant("C3", "NC", "Capacitor_SMD:C_0805_2012Metric"),
-        Composant("N1", "Housing", "Injext_FP:DIN_rail_case_155x85", dnp=True),
+        Part("C25", "DNP", "Capacitor_SMD:C_0805_2012Metric"),
+        Part("C3", "NC", "Capacitor_SMD:C_0805_2012Metric"),
+        Part("N1", "Housing", "Injext_FP:DIN_rail_case_155x85", dnp=True),
     ],
 )
-def test_non_montes(composant):
-    r = Index(INVENTAIRE).chercher(composant)
-    assert (r.methode, r.bac, r.trouve) == ("non_monte", "DNP", False)
+def test_not_placed(part):
+    r = Index(STOCK).find(part)
+    assert (r.method, r.bin, r.found) == ("not_placed", "DNP", False)
 
 
-def test_quartz_par_value():
-    idx = Index([Entree("E01", "Y", "25MHz", "3225", "TSX3225-25MHz", "")])
-    c = Composant("Y1", "TSX3225-25MHz", "Crystal:Crystal_SMD_SeikoEpson_TSX3225-4Pin_3.2x2.5mm")
-    r = idx.chercher(c)
-    assert (r.methode, r.bac) == ("mpn", "E01")
+def test_crystal_by_value():
+    idx = Index([Entry("E01", "Y", "25MHz", "3225", "TSX3225-25MHz", "")])
+    c = Part("Y1", "TSX3225-25MHz", "Crystal:Crystal_SMD_SeikoEpson_TSX3225-4Pin_3.2x2.5mm")
+    r = idx.find(c)
+    assert (r.method, r.bin) == ("mpn", "E01")
 
 
-def test_boitier_different_signale_sans_rejet():
-    # R28 : MPN d'une 1206 sur une empreinte 0805.
-    idx = Index([Entree("A09", "R", "50", "1206", "FC1206K50R0FST0", "")])
-    c = Composant("R28", "50", "Resistor_SMD:R_0805_2012Metric", {"Ref_manufacturer": "FC1206K50R0FST0"})
-    r = idx.chercher(c)
-    assert r.bac == "A09"
-    assert "package 0805 ≠ 1206" in r.alertes[0]
+def test_different_package_reported_not_rejected():
+    # R28: MPN of a 1206 on a 0805 footprint.
+    idx = Index([Entry("A09", "R", "50", "1206", "FC1206K50R0FST0", "")])
+    c = Part("R28", "50", "Resistor_SMD:R_0805_2012Metric", {"Ref_manufacturer": "FC1206K50R0FST0"})
+    r = idx.find(c)
+    assert r.bin == "A09"
+    assert "package 0805 ≠ 1206" in r.warnings[0]

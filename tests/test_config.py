@@ -1,111 +1,130 @@
-from pathlib import Path
+import bac2bac_kicad.config as config_module
+from bac2bac_kicad.config import load_config, save_stock_path
 
-from bac2bac_kicad.config import charger_config, enregistrer_chemin_inventaire
-
-EXEMPLE = (
-    "; commentaire\r\n[inventaire]\r\n; Chemin vers bacs.csv\r\nchemin = bacs.csv\r\n"
+EXAMPLE = (
+    "; comment\r\n[inventaire]\r\n; Path of bacs.csv\r\nchemin = bacs.csv\r\n"
     "bacs_par_tiroir = 30\r\n\r\n[farnell]\r\ncle_api = SECRET\r\n"
 )
 
 
-def test_remplace_chemin_et_conserve_le_reste(tmp_path):
+def test_replaces_the_path_and_keeps_the_rest(tmp_path):
     ini = tmp_path / "config.ini"
-    ini.write_bytes(EXEMPLE.encode("utf-8"))
-    autre = tmp_path / "ailleurs" / "stock.csv"
-    autre.parent.mkdir()
-    autre.write_text("bac\n")
-    enregistrer_chemin_inventaire(autre, ini)
-    texte = ini.read_bytes().decode("utf-8")
-    assert "chemin = ailleurs/stock.csv\r\n" in texte
-    assert texte.count("chemin =") == 1
-    assert "; Chemin vers bacs.csv" in texte and "cle_api = SECRET" in texte
-    config = charger_config(ini)
-    assert config.chemin_inventaire.resolve() == autre.resolve()
-    assert config.bacs_par_tiroir == 30
+    ini.write_bytes(EXAMPLE.encode("utf-8"))
+    other = tmp_path / "elsewhere" / "stock.csv"
+    other.parent.mkdir()
+    other.write_text("bac\n")
+    save_stock_path(other, ini)
+    text = ini.read_bytes().decode("utf-8")
+    assert "chemin = elsewhere/stock.csv\r\n" in text
+    assert text.count("chemin =") == 1
+    assert "; Path of bacs.csv" in text and "cle_api = SECRET" in text
+    config = load_config(ini)
+    assert config.stock_path.resolve() == other.resolve()
+    assert config.bins_per_drawer == 30
 
 
-def test_chemin_hors_dossier_absolu(tmp_path):
+def test_path_outside_the_folder_is_absolute(tmp_path):
     ini = tmp_path / "plugin" / "config.ini"
     ini.parent.mkdir()
     ini.write_text("[inventaire]\nbacs_par_tiroir = 42\n", encoding="utf-8")
-    autre = tmp_path / "stock.csv"
-    enregistrer_chemin_inventaire(autre, ini)
-    assert charger_config(ini).chemin_inventaire == autre.resolve()
-    assert ini.read_text(encoding="utf-8").startswith("[inventaire]\nchemin = ")
+    other = tmp_path / "stock.csv"
+    save_stock_path(other, ini)
+    assert load_config(ini).stock_path == other.resolve()
+    assert ini.read_text(encoding="utf-8").startswith("[inventaire]\npath = ")
 
 
-def test_cree_config_depuis_exemple(tmp_path):
+def test_english_and_french_names_give_the_same_config(tmp_path):
+    english = tmp_path / "english.ini"
+    english.write_text(
+        "[stock]\npath = s.csv\nbins_per_drawer = 30\n[bom]\nboard_count = 4\noutput_folder = out\n"
+        "[farnell]\napi_key = K%1\nstore = uk.farnell.com\n[parts]\nexcluded = TP, MH\noutside = J, K\n"
+        "[ibom]\npath = i.py\npython = p.exe\n", encoding="utf-8")
+    french = tmp_path / "french.ini"
+    french.write_text(
+        "[inventaire]\nchemin = s.csv\nbacs_par_tiroir = 30\n[bom]\nnombre_cartes = 4\ndossier_sortie = out\n"
+        "[farnell]\ncle_api = K%1\nmagasin = uk.farnell.com\n[composants]\nexclus = TP, MH\nhors_servante = J, K\n"
+        "[ibom]\nchemin = i.py\npython = p.exe\n", encoding="utf-8")
+    config = load_config(english)
+    assert config == load_config(french)
+    assert (config.stock_path, config.bins_per_drawer, config.board_count) == (tmp_path / "s.csv", 30, 4)
+    assert (config.farnell_api_key, config.outside_prefixes) == ("K%1", ("J", "K"))
+
+
+def test_the_example_gives_the_default_config():
+    config = load_config(config_module.PLUGIN_FOLDER / "config.example.ini")
+    assert config == config_module.Config(config_module.PLUGIN_FOLDER / "bacs.csv")
+
+
+def test_creates_config_from_the_example(tmp_path):
     (tmp_path / "config.example.ini").write_text("[bom]\nnombre_cartes = 3\n", encoding="utf-8")
     ini = tmp_path / "config.ini"
-    enregistrer_chemin_inventaire(tmp_path / "x.csv", ini)
-    config = charger_config(ini)
-    assert config.chemin_inventaire.name == "x.csv" and config.nombre_cartes == 3
+    save_stock_path(tmp_path / "x.csv", ini)
+    config = load_config(ini)
+    assert config.stock_path.name == "x.csv" and config.board_count == 3
     assert (tmp_path / "config.example.ini").read_text(encoding="utf-8") == "[bom]\nnombre_cartes = 3\n"
 
 
-# --- Dossier utilisateur (%APPDATA%\bac2bac_kicad) -------------------------------------
-
-import bac2bac_kicad.config as module_config
+# --- User folder (%APPDATA%\bac2bac_kicad) ---------------------------------------------
 
 
-def _installation(tmp_path, monkeypatch, ancien=False):
-    """Plugin (avec son exemple) et dossier utilisateur vide, isolés dans tmp_path."""
+def _installation(tmp_path, monkeypatch, old=False):
+    """Plugin (with its example) and empty user folder, isolated in tmp_path."""
     plugin = tmp_path / "plugin"
     plugin.mkdir()
     (plugin / "config.example.ini").write_text("[inventaire]\nchemin = bacs.csv\n", encoding="utf-8")
-    if ancien:
+    if old:
         (plugin / "config.ini").write_text("[bom]\nnombre_cartes = 5\n", encoding="utf-8")
-    utilisateur = tmp_path / "appdata" / "bac2bac_kicad"
-    monkeypatch.setattr(module_config, "DOSSIER_PLUGIN", plugin)
-    monkeypatch.setenv("BAC2BAC_KICAD_DIR", str(utilisateur))
-    return plugin, utilisateur
+    user_file = tmp_path / "appdata" / "bac2bac_kicad"
+    monkeypatch.setattr(config_module, "PLUGIN_FOLDER", plugin)
+    monkeypatch.setenv("BAC2BAC_KICAD_DIR", str(user_file))
+    return plugin, user_file
 
 
-def test_sans_config_chemins_dans_dossier_utilisateur(tmp_path, monkeypatch):
-    plugin, utilisateur = _installation(tmp_path, monkeypatch)
-    config = charger_config()
-    # bacs.csv relatif : rangé avec les données de l'utilisateur, pas dans le plugin
-    assert config.chemin_inventaire == utilisateur / "bacs.csv"
-    assert module_config.chemin_cache_farnell() == utilisateur / "farnell_cache.json"
-    assert not utilisateur.exists()  # la lecture ne crée rien
+def test_without_config_paths_are_in_the_user_folder(tmp_path, monkeypatch):
+    plugin, user_file = _installation(tmp_path, monkeypatch)
+    config = load_config()
+    # relative bacs.csv: with the user's data, not in the plugin
+    assert config.stock_path == user_file / "bacs.csv"
+    assert config_module.farnell_cache_path() == user_file / "farnell_cache.json"
+    assert not user_file.exists()  # reading creates nothing
 
 
-def test_choisir_inventaire_cree_config_utilisateur(tmp_path, monkeypatch):
-    plugin, utilisateur = _installation(tmp_path, monkeypatch)
-    csv = tmp_path / "partage" / "bacs.csv"
-    fichier = enregistrer_chemin_inventaire(csv)
-    assert fichier == utilisateur / "config.ini"
+def test_choosing_the_stock_creates_the_user_config(tmp_path, monkeypatch):
+    plugin, user_file = _installation(tmp_path, monkeypatch)
+    csv = tmp_path / "shared" / "bacs.csv"
+    file = save_stock_path(csv)
+    assert file == user_file / "config.ini"
     assert not (plugin / "config.ini").exists()
-    assert charger_config().chemin_inventaire == csv.resolve()
+    assert load_config().stock_path == csv.resolve()
 
 
-def test_ancien_config_du_plugin_reste_lu(tmp_path, monkeypatch):
-    plugin, utilisateur = _installation(tmp_path, monkeypatch, ancien=True)
-    assert module_config.fichier_config() == plugin / "config.ini"
-    assert charger_config().nombre_cartes == 5
-    assert module_config.chemin_cache_farnell() == plugin / "farnell_cache.json"
-    # dès qu'un config.ini utilisateur existe, il est prioritaire
-    utilisateur.mkdir(parents=True)
-    (utilisateur / "config.ini").write_text("[bom]\nnombre_cartes = 2\n", encoding="utf-8")
-    assert charger_config().nombre_cartes == 2
+def test_old_config_of_the_plugin_folder_is_still_read(tmp_path, monkeypatch):
+    plugin, user_file = _installation(tmp_path, monkeypatch, old=True)
+    assert config_module.config_file() == plugin / "config.ini"
+    assert load_config().board_count == 5
+    assert config_module.farnell_cache_path() == plugin / "farnell_cache.json"
+    # once there is a user config.ini, it comes first
+    user_file.mkdir(parents=True)
+    (user_file / "config.ini").write_text("[bom]\nnombre_cartes = 2\n", encoding="utf-8")
+    assert load_config().board_count == 2
 
 
-def test_variables_environnement_dans_le_chemin(tmp_path, monkeypatch):
-    monkeypatch.setenv("SERVANTE_TEST", str(tmp_path / "x"))
+def test_environment_variables_in_the_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("BAC2BAC_TEST", str(tmp_path / "x"))
     ini = tmp_path / "config.ini"
-    ini.write_text("[inventaire]\nchemin = %SERVANTE_TEST%/bacs.csv\n", encoding="utf-8")
-    if module_config.os.name == "nt":
-        assert charger_config(ini).chemin_inventaire == tmp_path / "x" / "bacs.csv"
+    ini.write_text("[inventaire]\nchemin = %BAC2BAC_TEST%/bacs.csv\n", encoding="utf-8")
+    if config_module.os.name == "nt":
+        assert load_config(ini).stock_path == tmp_path / "x" / "bacs.csv"
     else:
-        charger_config(ini)  # pas d'erreur d'interpolation de configparser
+        load_config(ini)  # no interpolation error from configparser
 
 
 def test_settings_of_version_1_0_are_still_used(tmp_path, monkeypatch):
-    _, user = _installation(tmp_path, monkeypatch, ancien=True)
+    _, user = _installation(tmp_path, monkeypatch, old=True)
     old = user.with_name("servante_ibom")
     old.mkdir(parents=True)
     (old / "config.ini").write_text("[bom]\nnombre_cartes = 7\n", encoding="utf-8")
-    config = charger_config()
-    assert config.nombre_cartes == 7
-    assert config.chemin_inventaire == old / "bacs.csv"  # relative path: next to the old config.ini
-    assert module_config.chemin_cache_farnell() == old / "farnell_cache.json"
+    config = load_config()
+    assert config.board_count == 7
+    assert config.stock_path == old / "bacs.csv"  # relative path: next to the old config.ini
+    assert config_module.farnell_cache_path() == old / "farnell_cache.json"

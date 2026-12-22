@@ -1,229 +1,229 @@
-from bac2bac_kicad.bom_export import grouper
-from bac2bac_kicad.matching import Composant, Entree, Index
+from bac2bac_kicad.bom_export import group_parts
+from bac2bac_kicad.matching import Part, Entry, Index
 
-INVENTAIRE = [
-    Entree("B17", "C", "100n", "0805", "", "1414664"),
-    Entree("A23", "R", "10k", "0805", "", ""),
-    Entree("A5", "R", "33R", "0805", "", ""),
-    Entree("CARTE", "J", "SMA", "SMA_AMPHENOL", "", ""),
-    Entree("A9", "R", "50R", "1206", "FC1206K50R0FST0", ""),
+STOCK = [
+    Entry("B17", "C", "100n", "0805", "", "1414664"),
+    Entry("A23", "R", "10k", "0805", "", ""),
+    Entry("A5", "R", "33R", "0805", "", ""),
+    Entry("CARTE", "J", "SMA", "SMA_AMPHENOL", "", ""),
+    Entry("A9", "R", "50R", "1206", "FC1206K50R0FST0", ""),
 ]
 R0805 = "Resistor_SMD:R_0805_2012Metric"
 C0805 = "Capacitor_SMD:C_0805_2012Metric"
 
 
-def lignes(composants):
-    return grouper(Index(INVENTAIRE).chercher_tous(composants))
+def lines(parts):
+    return group_parts(Index(STOCK).find_all(parts))
 
 
-def test_regroupe_valeurs_equivalentes_et_trie_les_refs():
-    ls = lignes([Composant("C10", "100nF", C0805), Composant("C2", "0.1u", C0805), Composant("C1", "100n", C0805)])
+def test_groups_equal_values_and_sorts_the_refs():
+    ls = lines([Part("C10", "100nF", C0805), Part("C2", "0.1u", C0805), Part("C1", "100n", C0805)])
     assert len(ls) == 1
     l = ls[0]
-    assert (l.refs, l.quantite, l.bac, l.farnell, l.source_farnell) == (["C1", "C2", "C10"], 3, "B17", "1414664", "inventaire")
+    assert (l.refs, l.quantity, l.bin, l.farnell, l.farnell_source) == (["C1", "C2", "C10"], 3, "B17", "1414664", "stock")
 
 
-def test_ordre_servante_puis_hors_servante_puis_non_trouves_puis_dnp():
-    ls = lignes([
-        Composant("C1", "DNP", C0805),
-        Composant("R9", "22k", R0805),
-        Composant("J1", "SMA", "Connector_Coaxial:SMA_Amphenol_132134-11_Vertical"),
-        Composant("R1", "10k", R0805),
-        Composant("C2", "100n", C0805),
-        Composant("R2", "33R", R0805),
+def test_order_cabinet_then_outside_then_not_found_then_dnp():
+    ls = lines([
+        Part("C1", "DNP", C0805),
+        Part("R9", "22k", R0805),
+        Part("J1", "SMA", "Connector_Coaxial:SMA_Amphenol_132134-11_Vertical"),
+        Part("R1", "10k", R0805),
+        Part("C2", "100n", C0805),
+        Part("R2", "33R", R0805),
     ])
-    assert [l.bac for l in ls] == ["A5", "A23", "B17", "CARTE", "?", "DNP"]
+    assert [l.bin for l in ls] == ["A5", "A23", "B17", "CARTE", "?", "DNP"]
 
 
-def test_alertes_regroupees_par_message():
-    champs = {"Ref_manufacturer": "FC1206K50R0FST0"}
-    ls = lignes([Composant(f"R{i}", "50", R0805, dict(champs)) for i in (28, 4, 29)])
+def test_warnings_are_grouped_by_message():
+    fields = {"Ref_manufacturer": "FC1206K50R0FST0"}
+    ls = lines([Part(f"R{i}", "50", R0805, dict(fields)) for i in (28, 4, 29)])
     assert len(ls) == 1
-    assert ls[0].alertes_texte() == ["R4, R28, R29: MPN FC1206K50R0FST0: package 0805 ≠ 1206 (bin A9)"]
+    assert ls[0].warning_texts() == ["R4, R28, R29: MPN FC1206K50R0FST0: package 0805 ≠ 1206 (bin A9)"]
 
 
-def test_farnell_du_symbole_separe_les_lignes():
-    ls = lignes([Composant("C1", "100n", C0805), Composant("C2", "100n", C0805, {"Farnell": "9999999"})])
-    assert sorted((l.refs_texte, l.farnell, l.source_farnell) for l in ls) == [
-        ("C1", "1414664", "inventaire"),
-        ("C2", "9999999", "symbole"),
+def test_farnell_code_of_the_symbol_splits_the_lines():
+    ls = lines([Part("C1", "100n", C0805), Part("C2", "100n", C0805, {"Farnell": "9999999"})])
+    assert sorted((l.refs_text, l.farnell, l.farnell_source) for l in ls) == [
+        ("C1", "1414664", "stock"),
+        ("C2", "9999999", "symbol"),
     ]
 
 
-def test_mpn_a_copier_et_terme_de_recherche():
-    ls = lignes([
-        Composant("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm"),
-        Composant("R7", "22k", R0805),
-        Composant("C2", "100n", C0805),
-        Composant("R4", "50", R0805, {"Ref_manufacturer": "FC1206K50R0FST0"}),
+def test_mpn_to_copy_and_search_term():
+    ls = lines([
+        Part("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm"),
+        Part("R7", "22k", R0805),
+        Part("C2", "100n", C0805),
+        Part("R4", "50", R0805, {"Ref_manufacturer": "FC1206K50R0FST0"}),
     ])
-    par_ref = {l.refs[0]: l for l in ls}
-    assert (par_ref["U1"].mpn_ou_valeur, par_ref["U1"].terme_recherche) == ("W5500", "W5500")
-    assert (par_ref["R7"].mpn_ou_valeur, par_ref["R7"].terme_recherche) == ("", "résistance 22k 0805")
-    assert par_ref["C2"].terme_recherche == "1414664"  # code Farnell connu
-    assert par_ref["R4"].mpn_ou_valeur == "FC1206K50R0FST0"
-    assert par_ref["C2"].texte_ligne() == "B17\t1\tC2\t100n\t0805\t\t\t1414664"
+    by_ref = {l.refs[0]: l for l in ls}
+    assert (by_ref["U1"].mpn_or_value, by_ref["U1"].search_term) == ("W5500", "W5500")
+    assert (by_ref["R7"].mpn_or_value, by_ref["R7"].search_term) == ("", "résistance 22k 0805")
+    assert by_ref["C2"].search_term == "1414664"  # known Farnell code
+    assert by_ref["R4"].mpn_or_value == "FC1206K50R0FST0"
+    assert by_ref["C2"].line_text() == "B17\t1\tC2\t100n\t0805\t\t\t1414664"
 
 
-def test_url_recherche():
-    from bac2bac_kicad.farnell_api import url_recherche
+def test_search_url():
+    from bac2bac_kicad.farnell_api import search_url
 
-    assert url_recherche("résistance 22k 0805") == "https://fr.farnell.com/search?st=r%C3%A9sistance%2022k%200805"
-    assert url_recherche("RC0805FR-0710KL") == "https://fr.farnell.com/search?st=RC0805FR-0710KL"
+    assert search_url("résistance 22k 0805") == "https://fr.farnell.com/search?st=r%C3%A9sistance%2022k%200805"
+    assert search_url("RC0805FR-0710KL") == "https://fr.farnell.com/search?st=RC0805FR-0710KL"
 
 
-# --- Codes Farnell manquants, exports ----------------------------------------------------
+# --- Missing Farnell codes, exports ------------------------------------------------------
 
-from types import SimpleNamespace as Produit
+from types import SimpleNamespace as Product
 
 from bac2bac_kicad.bom_export import (
-    completer_farnell,
-    ecrire_bom_farnell,
-    ecrire_extra_data,
-    lignes_a_referencer,
-    verifier_farnell,
+    fill_farnell,
+    write_farnell_bom,
+    write_extra_data,
+    lines_without_code,
+    check_farnell,
 )
 
 
-def test_completer_farnell_et_controle_de_coherence():
-    ls = lignes([
-        Composant("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm"),
-        Composant("D1", "MRBS140", "Diode_SMD:D_SMC", {"Ref_manfacturer": "MBRS540T3G"}),
-        Composant("C5", "47p", C0805, {"Ref_manufacturer": "C1206C104J5RACTU"}),  # MPN d'un 100n
-        Composant("C7", "10uF", C0805, {"Ref_manufacturer": "C3216X7R1V106M160AC"}),  # MPN d'un 1206
-        Composant("R7", "22k", R0805),  # pas de MPN : rien à chercher
+def test_fill_farnell_and_check_the_product():
+    ls = lines([
+        Part("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm"),
+        Part("D1", "MRBS140", "Diode_SMD:D_SMC", {"Ref_manfacturer": "MBRS540T3G"}),
+        Part("C5", "47p", C0805, {"Ref_manufacturer": "C1206C104J5RACTU"}),  # MPN of a 100n
+        Part("C7", "10uF", C0805, {"Ref_manufacturer": "C3216X7R1V106M160AC"}),  # MPN of a 1206
+        Part("R7", "22k", R0805),  # no MPN: nothing to search
     ])
-    catalogue = {
-        "MBRS540T3G": Produit(sku="2101838", type="D", valeur="", boitier="SMC"),
-        "C1206C104J5RACTU": Produit(sku="1650885", type="C", valeur="0.1µF", boitier="1206"),
-        "C3216X7R1V106M160AC": Produit(sku="2525181", type="C", valeur="10µF", boitier="1206"),
+    catalog = {
+        "MBRS540T3G": Product(sku="2101838", type="D", value="", package="SMC"),
+        "C1206C104J5RACTU": Product(sku="1650885", type="C", value="0.1µF", package="1206"),
+        "C3216X7R1V106M160AC": Product(sku="2525181", type="C", value="10µF", package="1206"),
     }
-    cherches = []
+    searched = []
 
-    def chercher(mpn):
-        cherches.append(mpn)
-        return catalogue.get(mpn)
+    def find(mpn):
+        searched.append(mpn)
+        return catalog.get(mpn)
 
-    messages = completer_farnell(ls, chercher)
-    par_ref = {l.refs[0]: l for l in ls}
-    assert (par_ref["D1"].farnell, par_ref["D1"].source_farnell) == ("2101838", "api")
-    assert par_ref["C5"].farnell == "" and "value 0.1µF ≠ 47p" in " ".join(par_ref["C5"].alertes)
-    assert par_ref["C7"].farnell == "" and "package 1206 ≠ 0805" in " ".join(par_ref["C7"].alertes)
-    assert "R7" not in " ".join(cherches)
+    messages = fill_farnell(ls, find)
+    by_ref = {l.refs[0]: l for l in ls}
+    assert (by_ref["D1"].farnell, by_ref["D1"].farnell_source) == ("2101838", "api")
+    assert by_ref["C5"].farnell == "" and "value 0.1µF ≠ 47p" in " ".join(by_ref["C5"].warnings)
+    assert by_ref["C7"].farnell == "" and "package 1206 ≠ 0805" in " ".join(by_ref["C7"].warnings)
+    assert "R7" not in " ".join(searched)
     assert messages[0] == "1 Farnell code(s) found with the API."
-    assert [l.refs[0] for l in lignes_a_referencer(ls)] == ["C5", "C7", "R7", "U1"]
+    assert [l.refs[0] for l in lines_without_code(ls)] == ["C5", "C7", "R7", "U1"]
 
 
-def test_completer_farnell_api_en_panne():
-    ls = lignes([Composant("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm")])
+def test_fill_farnell_api_unavailable():
+    ls = lines([Part("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm")])
 
-    def panne(mpn):
-        raise RuntimeError("API Farnell injoignable")
+    def broken(mpn):
+        raise RuntimeError("Farnell API unreachable")
 
-    assert completer_farnell(ls, panne) == ["Farnell search interrupted: API Farnell injoignable"]
+    assert fill_farnell(ls, broken) == ["Farnell search interrupted: Farnell API unreachable"]
 
 
-def test_test_points_regroupes_par_mpn():
+def test_test_points_grouped_by_mpn():
     tp = "Lucas_Local:TestPoint-loop-D1mm"
-    ls = lignes([Composant(f"TP{i}", v, tp, {"Ref_manufacturer": "262-2220"})
+    ls = lines([Part(f"TP{i}", v, tp, {"Ref_manufacturer": "262-2220"})
                  for i, v in [(3, "TP24V"), (7, "TP5V"), (28, "TPAD1")]])
     assert len(ls) == 1
-    assert (ls[0].quantite, ls[0].valeur) == (3, "TP24V, TP5V, TPAD1")
+    assert (ls[0].quantity, ls[0].value) == (3, "TP24V, TP5V, TPAD1")
 
 
-def test_bom_farnell_csv(tmp_path):
-    ls = lignes([Composant("C1", "100n", C0805), Composant("C2", "100n", C0805),
-                 Composant("R7", "22k", R0805), Composant("C9", "DNP", C0805)])
+def test_farnell_bom_csv(tmp_path):
+    ls = lines([Part("C1", "100n", C0805), Part("C2", "100n", C0805),
+                 Part("R7", "22k", R0805), Part("C9", "DNP", C0805)])
     f = tmp_path / "bom.csv"
-    assert ecrire_bom_farnell(f, ls, nombre_cartes=5) == 2
-    contenu = f.read_text(encoding="utf-8-sig").splitlines()
-    assert contenu[0].startswith("Farnell code,Quantity,Qty per board")
-    assert contenu[1] == '1414664,10,2,"C1, C2",100n,0805,,Capacitor_SMD:C_0805_2012Metric,,B17'
-    assert contenu[2].startswith(",5,1,R7,22k")  # sans code : gardé, après
+    assert write_farnell_bom(f, ls, board_count=5) == 2
+    content = f.read_text(encoding="utf-8-sig").splitlines()
+    assert content[0].startswith("Farnell code,Quantity,Qty per board")
+    assert content[1] == '1414664,10,2,"C1, C2",100n,0805,,Capacitor_SMD:C_0805_2012Metric,,B17'
+    assert content[2].startswith(",5,1,R7,22k")  # without a code: kept, last
 
 
-def test_extra_data_ibom(tmp_path):
-    from bac2bac_kicad.lancer_ibom import commande_ibom  # noqa: F401  (import sans KiCad)
+def test_ibom_extra_data(tmp_path):
+    from bac2bac_kicad.run_ibom import ibom_command  # noqa: F401  (imported without KiCad)
 
-    ls = lignes([Composant("C1", "100n", C0805, {"Ref_manufacturer": "GRM"}),
-                 Composant("C9", "DNP", C0805)])
+    ls = lines([Part("C1", "100n", C0805, {"Ref_manufacturer": "GRM"}),
+                 Part("C9", "DNP", C0805)])
     f = tmp_path / "extra.xml"
-    ecrire_extra_data(f, ls, {"C1": {"Reference": "C1", "Value": "100n", "Ref_manufacturer": "GRM"}, "C9": {}})
+    write_extra_data(f, ls, {"C1": {"Reference": "C1", "Value": "100n", "Ref_manufacturer": "GRM"}, "C9": {}})
 
-    # Relu avec le même analyseur qu'iBom (xml.dom.minidom).
+    # Read back with the same parser as iBom (xml.dom.minidom).
     from xml.dom import minidom
 
-    champs = {}
+    fields = {}
     for comp in minidom.parse(str(f)).getElementsByTagName("comp"):
-        champs[comp.attributes["ref"].value] = {
+        fields[comp.attributes["ref"].value] = {
             fld.attributes["name"].value: "".join(n.data for n in fld.childNodes) for fld in comp.getElementsByTagName("field")
         }
-    assert champs["C1"] == {"Ref_manufacturer": "GRM", "Bin": "B17", "Farnell": "1414664", "MPN": "GRM"}
-    assert champs["C9"]["kicad_dnp"] == "DNP" and champs["C9"]["Bin"] == "DNP"
+    assert fields["C1"] == {"Ref_manufacturer": "GRM", "Bin": "B17", "Farnell": "1414664", "MPN": "GRM"}
+    assert fields["C9"]["kicad_dnp"] == "DNP" and fields["C9"]["Bin"] == "DNP"
 
 
-def test_commande_ibom():
+def test_ibom_command():
     from pathlib import Path
 
-    from bac2bac_kicad.lancer_ibom import commande_ibom
+    from bac2bac_kicad.run_ibom import ibom_command
 
-    cmd = commande_ibom(Path("py.exe"), Path("gen.py"), Path("carte.kicad_pcb"), Path("x.xml"), Path("bom"), "carte_ibom")
-    assert cmd[:3] == ["py.exe", "gen.py", "carte.kicad_pcb"]
+    cmd = ibom_command(Path("py.exe"), Path("gen.py"), Path("board.kicad_pcb"), Path("x.xml"), Path("bom"), "board_ibom")
+    assert cmd[:3] == ["py.exe", "gen.py", "board.kicad_pcb"]
     assert "--use-ini" in cmd and "--no-browser" in cmd
     assert cmd[cmd.index("--show-fields") + 1] == "Value,Footprint,Bin,Farnell,MPN"
     assert cmd[cmd.index("--dnp-field") + 1] == "kicad_dnp"
-    assert cmd[cmd.index("--name-format") + 1] == "carte_ibom"
+    assert cmd[cmd.index("--name-format") + 1] == "board_ibom"
 
 
-def test_verifier_farnell_garde_les_codes_valides_et_remplace_les_perimes():
-    ls = lignes([
-        Composant("C1", "100n", C0805),  # 1414664 via bacs.csv : valide
-        Composant("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm", {"supplier_ref": "2101838"}),  # valide
-        Composant("U2", "LM358", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
-                  {"Supplier_Ref": "1111111", "MPN": "LM358DR"}),  # plus fabriqué
-        Composant("R9", "50R", "Resistor_SMD:R_1206_3216Metric",
-                  {"Ref_supplier": "71-FC1206K50R0FST0"}),  # code Mouser : inconnu chez Farnell
+def test_check_farnell_keeps_valid_codes_and_replaces_outdated_ones():
+    ls = lines([
+        Part("C1", "100n", C0805),  # 1414664 from bacs.csv: valid
+        Part("U1", "W5500", "Package_QFP:LQFP-48_7x7mm_P0.5mm", {"supplier_ref": "2101838"}),  # valid
+        Part("U2", "LM358", "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm",
+                  {"Supplier_Ref": "1111111", "MPN": "LM358DR"}),  # no longer manufactured
+        Part("R9", "50R", "Resistor_SMD:R_1206_3216Metric",
+                  {"Ref_supplier": "71-FC1206K50R0FST0"}),  # Mouser code: unknown at Farnell
     ])
     codes = {
-        "1414664": Produit(sku="1414664", statut="STOCKED", vivant=True),
-        "2101838": Produit(sku="2101838", statut="DIRECT_SHIP", vivant=True),
-        "1111111": Produit(sku="1111111", statut="NO_LONGER_MANUFACTURED", vivant=False),
+        "1414664": Product(sku="1414664", status="STOCKED", available=True),
+        "2101838": Product(sku="2101838", status="DIRECT_SHIP", available=True),
+        "1111111": Product(sku="1111111", status="NO_LONGER_MANUFACTURED", available=False),
     }
-    verifies = []
+    checked = []
 
-    def verifier(code):
-        verifies.append(code)
+    def check(code):
+        checked.append(code)
         return codes.get(code)
 
-    messages = verifier_farnell(ls, verifier)
-    par_ref = {l.refs[0]: l for l in ls}
-    assert (par_ref["C1"].farnell, par_ref["U1"].farnell) == ("1414664", "2101838")
-    assert par_ref["U2"].farnell == "" and "NO_LONGER_MANUFACTURED" in " ".join(par_ref["U2"].alertes)
-    assert par_ref["R9"].farnell == "" and "not found" in " ".join(par_ref["R9"].alertes)
+    messages = check_farnell(ls, check)
+    by_ref = {l.refs[0]: l for l in ls}
+    assert (by_ref["C1"].farnell, by_ref["U1"].farnell) == ("1414664", "2101838")
+    assert by_ref["U2"].farnell == "" and "NO_LONGER_MANUFACTURED" in " ".join(by_ref["U2"].warnings)
+    assert by_ref["R9"].farnell == "" and "not found" in " ".join(by_ref["R9"].warnings)
     assert messages == ["4 existing Farnell code(s) checked, 2 outdated."]
 
-    # Seuls les codes périmés sont recherchés par MPN ; un remplaçant périmé n'est pas retenu.
-    cherches = []
+    # Only the outdated codes are searched by MPN; an outdated replacement is not used.
+    searched = []
 
-    def chercher(mpn):
-        cherches.append(mpn)
+    def find(mpn):
+        searched.append(mpn)
         return {
-            "LM358DR": Produit(sku="2294599", type="U", valeur="", boitier="SOIC-8", vivant=True),
-            "FC1206K50R0FST0": Produit(sku="3333333", type="R", valeur="50ohm", boitier="1206",
-                                       statut="NO_LONGER_STOCKED", vivant=False),
+            "LM358DR": Product(sku="2294599", type="U", value="", package="SOIC-8", available=True),
+            "FC1206K50R0FST0": Product(sku="3333333", type="R", value="50ohm", package="1206",
+                                       status="NO_LONGER_STOCKED", available=False),
         }.get(mpn)
 
-    completer_farnell(ls, chercher)
-    assert "W5500" not in cherches
-    assert (par_ref["U2"].farnell, par_ref["U2"].source_farnell) == ("2294599", "api")
-    assert par_ref["R9"].farnell == ""
+    fill_farnell(ls, find)
+    assert "W5500" not in searched
+    assert (by_ref["U2"].farnell, by_ref["U2"].farnell_source) == ("2294599", "api")
+    assert by_ref["R9"].farnell == ""
 
 
-def test_verifier_farnell_api_en_panne_garde_les_codes():
-    ls = lignes([Composant("C1", "100n", C0805)])
+def test_check_farnell_api_unavailable_keeps_the_codes():
+    ls = lines([Part("C1", "100n", C0805)])
 
-    def panne(code):
-        raise RuntimeError("API Farnell injoignable")
+    def broken(code):
+        raise RuntimeError("Farnell API unreachable")
 
-    assert verifier_farnell(ls, panne) == ["Check of the Farnell codes interrupted: API Farnell injoignable"]
+    assert check_farnell(ls, broken) == ["Check of the Farnell codes interrupted: Farnell API unreachable"]
     assert ls[0].farnell == "1414664"

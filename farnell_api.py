@@ -1,13 +1,13 @@
-"""Client de l'API produits element14 / Farnell (Product Search API), avec cache local.
+"""Client of the element14 / Farnell Product Search API, with a local cache.
 
-- Recherche par code commande Farnell (``id:``) ou par MPN (``manuPartNum:``, qui renvoie
-  aussi les MPN qui *commencent* par le terme : on filtre les MPN exacts).
-- Les réponses sont mises en cache dans un fichier JSON : un terme déjà cherché ne refait pas
-  d'appel, et l'outil reste utilisable hors ligne.
-- Sans clé API ou sans réseau, les fonctions lèvent FarnellErreur : l'appelant retombe sur la
-  saisie manuelle. La clé n'apparaît jamais dans les messages ni dans le cache.
+- Search by Farnell order code (``id:``) or by MPN (``manuPartNum:``, which also returns the MPNs
+  that *start with* the term: the exact ones are filtered).
+- Answers are cached in a JSON file: a term already searched makes no new call, and the tool still
+  works offline.
+- Without an API key or a network, the functions raise FarnellError and the caller falls back to
+  manual entry. The key never appears in the messages nor in the cache.
 
-Usage en ligne de commande (pour tester) :
+Command line, for a trial:
     python farnell_api.py 1828921
     python farnell_api.py RC0805FR-0710KL
 """
@@ -15,14 +15,14 @@ Usage en ligne de commande (pour tester) :
 from __future__ import annotations
 
 if __name__ == "__main__" and not __package__:
-    # Lancé comme script (« python farnell_api.py ») : on se rattache au package pour les imports
-    # relatifs (le dossier doit s'appeler bac2bac_kicad, comme dans KiCad).
+    # Run as a script ("python farnell_api.py"): attach it to the package for the relative imports
+    # (the folder must be named bac2bac_kicad, as in KiCad).
     import sys as _sys
     from pathlib import Path as _Path
 
-    _ici = _Path(__file__).resolve().parent
-    _sys.path.insert(0, str(_ici.parent))
-    __package__ = _ici.name
+    _here = _Path(__file__).resolve().parent
+    _sys.path.insert(0, str(_here.parent))
+    __package__ = _here.name
 
 import json
 import re
@@ -34,41 +34,41 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Union
 
-from .matching import Criteres, formater_critere, normaliser_boitier, normaliser_mpn
+from .matching import Ratings, format_rating, normalize_package, normalize_mpn
 
-URL_API = "https://api.element14.com/catalog/products"
-INTERVALLE_MIN = 0.6  # s entre deux appels (limite de débit de l'API)
+API_URL = "https://api.element14.com/catalog/products"
+MIN_INTERVAL = 0.6  # s between two calls (rate limit of the API)
 
-#: Un code commande Farnell : 6 à 8 chiffres, parfois suivis d'un suffixe (« 1828921RL »).
-RE_CODE_FARNELL = re.compile(r"\d{6,8}[A-Z]{0,3}", re.IGNORECASE)
-
-
-#: Statuts Farnell d'un code qui ne se commande plus (DIRECT_SHIP, lui, reste commandable).
-STATUTS_PERIMES = frozenset({"NO_LONGER_MANUFACTURED", "NO_LONGER_STOCKED"})
-
-#: Âge maximal (jours) d'une réponse en cache pour vérifier qu'un code existe toujours.
-AGE_MAX_VERIFICATION = 7
+#: A Farnell order code: 6 to 8 digits, sometimes with a suffix ("1828921RL").
+FARNELL_CODE_RE = re.compile(r"\d{6,8}[A-Z]{0,3}", re.IGNORECASE)
 
 
-class FarnellErreur(RuntimeError):
-    """API indisponible (pas de clé, pas de réseau, clé refusée…)."""
+#: Farnell statuses of a code that can no longer be ordered (DIRECT_SHIP still can).
+OUTDATED_STATUSES = frozenset({"NO_LONGER_MANUFACTURED", "NO_LONGER_STOCKED"})
+
+#: Maximum age (days) of a cached answer when checking that a code still exists.
+MAX_CHECK_AGE = 7
 
 
-def est_code_farnell(texte: str) -> bool:
-    return bool(RE_CODE_FARNELL.fullmatch(texte.strip()))
+class FarnellError(RuntimeError):
+    """API unavailable (no key, no network, key refused…)."""
 
 
-def url_recherche(terme: str, magasin: str = "fr.farnell.com") -> str:
-    """Page de recherche du site Farnell (pour le navigateur, sans clé API)."""
-    return f"https://{magasin}/search?st={urllib.parse.quote(terme.strip())}"
+def is_farnell_code(text: str) -> bool:
+    return bool(FARNELL_CODE_RE.fullmatch(text.strip()))
+
+
+def search_url(term: str, store: str = "fr.farnell.com") -> str:
+    """Search page of the Farnell site (for the browser, no API key needed)."""
+    return f"https://{store}/search?st={urllib.parse.quote(term.strip())}"
 
 
 # --------------------------------------------------------------------------------------
-# Produit
+# Product
 # --------------------------------------------------------------------------------------
 
-#: Attribut de valeur -> type de composant.
-_ATTRIBUTS_VALEUR = {
+#: Value attribute -> part type. French names too: fr.farnell.com answers in French.
+_VALUE_ATTRIBUTES = {
     "résistance": "R",
     "resistance": "R",
     "capacité": "C",
@@ -76,7 +76,7 @@ _ATTRIBUTS_VALEUR = {
     "inductance": "L",
 }
 
-#: Mots de la catégorie (description Farnell) -> type, dans l'ordre de priorité.
+#: Words of the category (Farnell description) -> type, in priority order.
 _CATEGORIES = [
     ("ferrite", "FB"),
     ("résistance", "R"),
@@ -101,171 +101,171 @@ _CATEGORIES = [
 
 
 @dataclass
-class Produit:
-    sku: str  # code commande Farnell
+class Product:
+    sku: str  # Farnell order code
     mpn: str = ""
-    fabricant: str = ""
+    manufacturer: str = ""
     description: str = ""
     stock: int = 0
-    statut: str = ""
-    min_commande: int = 1
-    bobine: bool = False  # True : re-reel (bobine reconditionnée, frais en plus)
-    conditionnement: str = ""
-    prix_unitaire: Optional[float] = None  # prix de la première tranche
-    attributs: Dict[str, str] = field(default_factory=dict)  # libellé -> « valeur unité »
+    status: str = ""
+    min_order: int = 1
+    reel: bool = False  # True: re-reel (custom reel, extra charge)
+    packaging: str = ""
+    unit_price: Optional[float] = None  # price of the first price break
+    attributes: Dict[str, str] = field(default_factory=dict)  # label -> "value unit"
 
     @classmethod
-    def depuis_api(cls, p: dict) -> "Produit":
-        attributs = {}
+    def from_api(cls, p: dict) -> "Product":
+        attributes = {}
         for a in p.get("attributes") or []:
-            libelle = (a.get("attributeLabel") or "").replace("\xa0", " ").strip()
-            valeur = (a.get("attributeValue") or "").strip()
-            unite = (a.get("attributeUnit") or "").strip()
-            if libelle and valeur and valeur != "-":
-                attributs[libelle] = f"{valeur} {unite}".strip()
-        prix = p.get("prices") or []
+            label = (a.get("attributeLabel") or "").replace("\xa0", " ").strip()
+            value = (a.get("attributeValue") or "").strip()
+            unit = (a.get("attributeUnit") or "").strip()
+            if label and value and value != "-":
+                attributes[label] = f"{value} {unit}".strip()
+        price = p.get("prices") or []
         return cls(
             sku=str(p.get("sku", "")),
             mpn=p.get("translatedManufacturerPartNumber") or "",
-            fabricant=p.get("brandName") or p.get("vendorName") or "",
+            manufacturer=p.get("brandName") or p.get("vendorName") or "",
             description=p.get("displayName") or "",
             stock=int((p.get("stock") or {}).get("level") or p.get("inv") or 0),
-            statut=p.get("productStatus") or "",
-            min_commande=int(p.get("translatedMinimumOrderQuality") or 1),
-            bobine=bool(p.get("reeling")),
-            conditionnement=p.get("unitOfMeasure") or "",
-            prix_unitaire=prix[0].get("cost") if prix else None,
-            attributs=attributs,
+            status=p.get("productStatus") or "",
+            min_order=int(p.get("translatedMinimumOrderQuality") or 1),
+            reel=bool(p.get("reeling")),
+            packaging=p.get("unitOfMeasure") or "",
+            unit_price=price[0].get("cost") if price else None,
+            attributes=attributes,
         )
 
     @property
-    def vivant(self) -> bool:
-        """Le code se commande encore (ni plus fabriqué, ni plus stocké)."""
-        return self.statut.upper() not in STATUTS_PERIMES
+    def available(self) -> bool:
+        """The code can still be ordered (still manufactured or stocked)."""
+        return self.status.upper() not in OUTDATED_STATUSES
 
     @property
-    def categorie(self) -> str:
-        """« FABRICANT - MPN - Catégorie, détails » -> « Catégorie, détails »."""
-        morceaux = self.description.split(" - ", 2)
-        return morceaux[-1] if len(morceaux) == 3 else self.description
+    def category(self) -> str:
+        '''"MANUFACTURER - MPN - Category, details" -> "Category, details".'''
+        pieces = self.description.split(" - ", 2)
+        return pieces[-1] if len(pieces) == 3 else self.description
 
     @property
     def type(self) -> str:
-        for libelle in self.attributs:
-            t = _ATTRIBUTS_VALEUR.get(libelle.lower())
+        for label in self.attributes:
+            t = _VALUE_ATTRIBUTES.get(label.lower())
             if t:
                 return t
-        cat = self.categorie.split(",")[0].lower()
-        for mot, t in _CATEGORIES:
-            if re.search(rf"\b{re.escape(mot)}\b", cat):
+        cat = self.category.split(",")[0].lower()
+        for word, t in _CATEGORIES:
+            if re.search(rf"\b{re.escape(word)}\b", cat):
                 return t
-        if any(re.search(r"\b(CI|IC)\b", l) for l in self.attributs):
+        if any(re.search(r"\b(CI|IC)\b", l) for l in self.attributes):
             return "U"
         return ""
 
     @property
-    def valeur(self) -> str:
-        """« 10 kohm » -> « 10kohm » (formaté ensuite par inventaire.formater_valeur)."""
-        for libelle, v in self.attributs.items():
-            if libelle.lower() in _ATTRIBUTS_VALEUR:
+    def value(self) -> str:
+        '''"10 kohm" -> "10kohm" (then formatted by stock.format_value).'''
+        for label, v in self.attributes.items():
+            if label.lower() in _VALUE_ATTRIBUTES:
                 return v.replace(" ", "")
         return ""
 
     @property
-    def boitier(self) -> str:
-        """Premier attribut « boîtier » qui n'est pas une cote : « 0805 [2012 Metric] » -> 0805."""
-        for libelle, v in self.attributs.items():
-            l = libelle.lower()
+    def package(self) -> str:
+        """First "package" attribute that is not a dimension: "0805 [2012 Metric]" -> 0805."""
+        for label, v in self.attributes.items():
+            l = label.lower()
             if not any(m in l for m in ("boîtier", "boitier", "package", "case")):
                 continue
             if re.search(r"\d\s*mm\s*x", v.lower()):
-                continue  # « 3.2mm x 2.5mm x 2mm »
-            return self._avec_broches(normaliser_boitier(re.sub(r"\s*\[.*?\]", "", v)))
+                continue  # "3.2mm x 2.5mm x 2mm"
+            return self._with_pin_count(normalize_package(re.sub(r"\s*\[.*?\]", "", v)))
         return ""
 
-    def _attribut(self, *libelles: str) -> str:
-        index = {l.lower(): v for l, v in self.attributs.items()}
-        for libelle in libelles:
-            if index.get(libelle):
-                return index[libelle]
+    def _attribute(self, *labels: str) -> str:
+        index = {l.lower(): v for l, v in self.attributes.items()}
+        for label in labels:
+            if index.get(label):
+                return index[label]
         return ""
 
     @property
-    def caracteristiques(self) -> Dict[str, str]:
-        """Critères complémentaires d'un passif, au format de bacs.csv (« 100V », « 10% »,
-        « X7R », « 0.25W ») ; vides si Farnell ne les donne pas."""
+    def rating_texts(self) -> Dict[str, str]:
+        """Ratings of a passive, as written in bacs.csv ("100V", "10%", "X7R", "0.25W"); a rating
+        that Farnell does not give is absent."""
         t = self.type
         if t not in ("R", "C", "L"):
             return {}
-        bruts = {
-            "tension": self._attribut("tension (dc)", "tension nominale", "tension") if t == "C" else "",
-            "tolerance": self._attribut(
+        raw = {
+            "voltage": self._attribute("tension (dc)", "tension nominale", "tension") if t == "C" else "",
+            "tolerance": self._attribute(
                 "tolérance de capacité", "tolérance de résistance", "tolérance d'inductance", "tolérance"
             ),
-            "technologie": self._attribut("diélectrique", "technologie de résistance"),
-            "puissance": self._attribut("puissance", "puissance nominale") if t == "R" else "",
+            "technology": self._attribute("diélectrique", "technologie de résistance"),
+            "power": self._attribute("puissance", "puissance nominale") if t == "R" else "",
         }
-        return {nom: formater_critere(nom, v) for nom, v in bruts.items() if v}
+        return {name: format_rating(name, v) for name, v in raw.items() if v}
 
     @property
-    def criteres(self) -> Criteres:
-        return Criteres.depuis_textes(**self.caracteristiques)
+    def ratings(self) -> Ratings:
+        return Ratings.from_texts(**self.rating_texts)
 
-    def _avec_broches(self, boitier: str) -> str:
-        """Farnell donne « SOT-23 » + « Nbre de broches : 5 » là où KiCad dit « SOT-23-5 »,
-        et « SOIC » + 8 pour « SOIC-8 »."""
-        m = re.match(r"\d+", self.attributs.get("Nbre de broches", ""))
+    def _with_pin_count(self, package: str) -> str:
+        """Farnell gives "SOT-23" + "Nbre de broches: 5" (pin count) where KiCad says "SOT-23-5",
+        and "SOIC" + 8 for "SOIC-8"."""
+        m = re.match(r"\d+", self.attributes.get("Nbre de broches", ""))
         if not m:
-            return boitier
+            return package
         n = int(m.group(0))
-        if boitier in ("SOT-23", "TSOT-23") and n != 3:
-            return f"{boitier}-{n}"
-        if re.fullmatch(r"(T?SSOP|SOIC|MSOP|VSSOP|TSSOP|[LT]QFP|V?QFN|W?DFN|SOP)", boitier):
-            return f"{boitier}-{n}"
-        return boitier
+        if package in ("SOT-23", "TSOT-23") and n != 3:
+            return f"{package}-{n}"
+        if re.fullmatch(r"(T?SSOP|SOIC|MSOP|VSSOP|TSSOP|[LT]QFP|V?QFN|W?DFN|SOP)", package):
+            return f"{package}-{n}"
+        return package
 
-    def resume(self) -> str:
-        prix = f", {self.prix_unitaire:.3f} €" if self.prix_unitaire is not None else ""
-        bobine = " (re-reel)" if self.bobine else ""
+    def summary(self) -> str:
+        price = f", {self.unit_price:.3f} €" if self.unit_price is not None else ""
+        reel = " (re-reel)" if self.reel else ""
         return (
-            f"{self.sku}{bobine}: {self.fabricant} {self.mpn}, stock {self.stock}, "
-            f"min {self.min_commande}{prix}"
+            f"{self.sku}{reel}: {self.manufacturer} {self.mpn}, stock {self.stock}, "
+            f"min {self.min_order}{price}"
         )
 
-    def infos(self) -> Dict[str, str]:
-        """Champs pré-remplis pour ajout.py."""
+    def info(self) -> Dict[str, str]:
+        """Default answers for add_parts.py."""
         return {
             "farnell": self.sku,
             "mpn": self.mpn,
-            "fabricant": self.fabricant,
-            "description": self.categorie,
+            "manufacturer": self.manufacturer,
+            "description": self.category,
             "type": self.type,
-            "valeur": self.valeur,
-            "boitier": self.boitier,
-            **self.caracteristiques,
-            "resume": self.resume(),
+            "value": self.value,
+            "package": self.package,
+            **self.rating_texts,
+            "summary": self.summary(),
         }
 
 
-def meilleur_code(produits: List[Produit]) -> Optional[Produit]:
-    """Code à commander pour un prototype : en stock, suivi, bande découpée, petit minimum."""
-    if not produits:
+def best_code(products: List[Product]) -> Optional[Product]:
+    """Code to order for a prototype: in stock, stocked item, cut tape, small minimum order."""
+    if not products:
         return None
     return min(
-        produits,
+        products,
         key=lambda p: (
             p.stock <= 0,
-            p.statut != "STOCKED",
-            p.bobine,
-            p.min_commande,
-            p.prix_unitaire if p.prix_unitaire is not None else float("inf"),
+            p.status != "STOCKED",
+            p.reel,
+            p.min_order,
+            p.unit_price if p.unit_price is not None else float("inf"),
         ),
     )
 
 
-def mpn_exacts(produits: List[Produit], mpn: str) -> List[Produit]:
-    cible = normaliser_mpn(mpn)
-    return [p for p in produits if normaliser_mpn(p.mpn) == cible]
+def exact_mpns(products: List[Product], mpn: str) -> List[Product]:
+    target = normalize_mpn(mpn)
+    return [p for p in products if normalize_mpn(p.mpn) == target]
 
 
 # --------------------------------------------------------------------------------------
@@ -273,197 +273,199 @@ def mpn_exacts(produits: List[Produit], mpn: str) -> List[Produit]:
 # --------------------------------------------------------------------------------------
 
 
-class ClientFarnell:
+class FarnellClient:
     def __init__(
         self,
-        cle: str,
-        magasin: str = "fr.farnell.com",
+        key: str,
+        store: str = "fr.farnell.com",
         cache: Optional[Union[str, Path]] = None,
         timeout: float = 10,
-        ouvrir: Callable = urllib.request.urlopen,
-        nb_resultats: int = 20,
+        open_url: Callable = urllib.request.urlopen,
+        max_results: int = 20,
     ):
-        self.cle = (cle or "").strip()
-        self.magasin = magasin
-        self.chemin_cache = Path(cache) if cache else None
+        self.key = (key or "").strip()
+        self.store = store
+        self.cache_path = Path(cache) if cache else None
         self.timeout = timeout
-        self.ouvrir = ouvrir
-        self.nb_resultats = nb_resultats
-        self._dernier_appel = 0.0
-        self._cache: Dict[str, dict] = self._lire_cache()
+        self.open_url = open_url
+        self.max_results = max_results
+        self._last_call = 0.0
+        self._cache: Dict[str, dict] = self._read_cache()
 
     @property
-    def disponible(self) -> bool:
-        return bool(self.cle)
+    def available(self) -> bool:
+        return bool(self.key)
 
-    # --- Recherches ----------------------------------------------------------------
+    # --- Searches ------------------------------------------------------------------
 
-    def par_code(
-        self, code: str, forcer: bool = False, age_max_jours: Optional[int] = None
-    ) -> Optional[Produit]:
-        produits = self._chercher(f"id:{code.strip().upper()}", forcer, age_max_jours)
-        return produits[0] if produits else None
+    def by_code(
+        self, code: str, force: bool = False, max_age: Optional[int] = None
+    ) -> Optional[Product]:
+        products = self._find(f"id:{code.strip().upper()}", force, max_age)
+        return products[0] if products else None
 
-    def verifier_code(self, code: str) -> Optional[Produit]:
-        """Produit d'un code existant (symbole, bacs.csv), avec un cache de moins de
-        AGE_MAX_VERIFICATION jours ; None si ce n'est pas un code Farnell ou s'il est inconnu."""
-        if not est_code_farnell(code):
+    def check_code(self, code: str) -> Optional[Product]:
+        """Product of an existing code (symbol, bacs.csv), from a cache less than MAX_CHECK_AGE days
+        old; None if it is not a Farnell code or if Farnell does not know it."""
+        if not is_farnell_code(code):
             return None
-        return self.par_code(code, age_max_jours=AGE_MAX_VERIFICATION)
+        return self.by_code(code, max_age=MAX_CHECK_AGE)
 
-    def par_mpn(self, mpn: str, forcer: bool = False) -> List[Produit]:
-        """Tous les produits dont le MPN commence par `mpn` (exacts en premier)."""
-        produits = self._chercher(f"manuPartNum:{mpn.strip()}", forcer)
-        exacts = mpn_exacts(produits, mpn)
-        return exacts + [p for p in produits if p not in exacts]
+    def by_mpn(self, mpn: str, force: bool = False) -> List[Product]:
+        """All the products whose MPN starts with `mpn` (exact ones first)."""
+        products = self._find(f"manuPartNum:{mpn.strip()}", force)
+        exact = exact_mpns(products, mpn)
+        return exact + [p for p in products if p not in exact]
 
-    def code_pour_mpn(self, mpn: str) -> Optional[Produit]:
-        """Meilleur code Farnell pour un MPN exact (None si aucun MPN identique)."""
-        return meilleur_code(mpn_exacts(self.par_mpn(mpn), mpn))
+    def code_for_mpn(self, mpn: str) -> Optional[Product]:
+        """Best Farnell code for an exact MPN (None if no MPN is identical)."""
+        return best_code(exact_mpns(self.by_mpn(mpn), mpn))
 
-    # --- Appel et cache ------------------------------------------------------------
+    # --- Call and cache ------------------------------------------------------------
 
-    def _chercher(self, terme: str, forcer: bool, age_max_jours: Optional[int] = None) -> List[Produit]:
-        cle_cache = f"{self.magasin}|{terme.upper()}"
-        if age_max_jours is not None and cle_cache in self._cache:
-            forcer = forcer or self._age_cache(cle_cache) > age_max_jours
-        if not forcer and cle_cache in self._cache:
-            return [Produit(**p) for p in self._cache[cle_cache]["produits"]]
+    def _find(self, term: str, force: bool, max_age: Optional[int] = None) -> List[Product]:
+        cache_key = f"{self.store}|{term.upper()}"
+        if max_age is not None and cache_key in self._cache:
+            force = force or self._cache_age(cache_key) > max_age
+        if not force and cache_key in self._cache:
+            return [Product(**p) for p in self._cache[cache_key]["products"]]
         try:
-            produits = self._appel(terme)
-        except FarnellErreur:
-            if cle_cache in self._cache:  # hors ligne : on se contente du cache
-                return [Produit(**p) for p in self._cache[cle_cache]["produits"]]
+            products = self._call(term)
+        except FarnellError:
+            if cache_key in self._cache:  # offline: use the cache anyway
+                return [Product(**p) for p in self._cache[cache_key]["products"]]
             raise
-        self._cache[cle_cache] = {"date": time.strftime("%Y-%m-%d"), "produits": [asdict(p) for p in produits]}
-        self._ecrire_cache()
-        return produits
+        self._cache[cache_key] = {"date": time.strftime("%Y-%m-%d"), "products": [asdict(p) for p in products]}
+        self._write_cache()
+        return products
 
-    def _age_cache(self, cle_cache: str) -> float:
-        """Âge en jours d'une réponse en cache (infini si date absente ou illisible)."""
+    def _cache_age(self, cache_key: str) -> float:
+        """Age in days of a cached answer (infinite if its date is missing or unreadable)."""
         try:
-            date = time.mktime(time.strptime(self._cache[cle_cache]["date"], "%Y-%m-%d"))
+            date = time.mktime(time.strptime(self._cache[cache_key]["date"], "%Y-%m-%d"))
         except (KeyError, TypeError, ValueError, OverflowError):
             return float("inf")
         return (time.time() - date) / 86400
 
-    def _appel(self, terme: str) -> List[Produit]:
-        if not self.cle:
-            raise FarnellErreur("no Farnell API key (config.ini, section [farnell])")
-        attente = INTERVALLE_MIN - (time.monotonic() - self._dernier_appel)
-        if attente > 0:
-            time.sleep(attente)
+    def _call(self, term: str) -> List[Product]:
+        if not self.key:
+            raise FarnellError("no Farnell API key (config.ini, section [farnell])")
+        wait = MIN_INTERVAL - (time.monotonic() - self._last_call)
+        if wait > 0:
+            time.sleep(wait)
         params = {
-            "term": terme,
-            "storeInfo.id": self.magasin,
+            "term": term,
+            "storeInfo.id": self.store,
             "resultsSettings.offset": "0",
-            "resultsSettings.numberOfResults": str(self.nb_resultats),
+            "resultsSettings.numberOfResults": str(self.max_results),
             "resultsSettings.responseGroup": "large",
             "callInfo.responseDataFormat": "json",
-            "callInfo.apiKey": self.cle,
+            "callInfo.apiKey": self.key,
         }
-        url = f"{URL_API}?{urllib.parse.urlencode(params)}"
+        url = f"{API_URL}?{urllib.parse.urlencode(params)}"
         try:
-            with self.ouvrir(url, timeout=self.timeout) as reponse:
-                donnees = json.loads(reponse.read().decode("utf-8"))
+            with self.open_url(url, timeout=self.timeout) as answer:
+                data = json.loads(answer.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
-                raise FarnellErreur("API key refused by Farnell (HTTP %d)" % exc.code) from None
-            raise FarnellErreur(f"HTTP error {exc.code} from the Farnell API") from None
+                raise FarnellError("API key refused by Farnell (HTTP %d)" % exc.code) from None
+            raise FarnellError(f"HTTP error {exc.code} from the Farnell API") from None
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
-            raise FarnellErreur(f"Farnell API unreachable ({self._masquer(exc)})") from None
+            raise FarnellError(f"Farnell API unreachable ({self._hide_key(exc)})") from None
         except ValueError:
-            raise FarnellErreur("unreadable answer from the Farnell API") from None
+            raise FarnellError("unreadable answer from the Farnell API") from None
         finally:
-            self._dernier_appel = time.monotonic()
+            self._last_call = time.monotonic()
 
-        if "Fault" in donnees:
-            raise FarnellErreur(f"Farnell API: {self._masquer(donnees['Fault'])}")
-        produits = []
-        for retour in donnees.values():
-            if isinstance(retour, dict):
-                produits.extend(Produit.depuis_api(p) for p in retour.get("products") or [])
-        return produits
+        if "Fault" in data:
+            raise FarnellError(f"Farnell API: {self._hide_key(data['Fault'])}")
+        products = []
+        for answer_part in data.values():
+            if isinstance(answer_part, dict):
+                products.extend(Product.from_api(p) for p in answer_part.get("products") or [])
+        return products
 
-    def _masquer(self, objet) -> str:
-        texte = str(objet)
-        return texte.replace(self.cle, "***") if self.cle else texte
+    def _hide_key(self, value) -> str:
+        text = str(value)
+        return text.replace(self.key, "***") if self.key else text
 
-    def _lire_cache(self) -> Dict[str, dict]:
-        if not self.chemin_cache or not self.chemin_cache.exists():
+    def _read_cache(self) -> Dict[str, dict]:
+        if not self.cache_path or not self.cache_path.exists():
             return {}
         try:
-            return json.loads(self.chemin_cache.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}  # cache corrompu : on repart de zéro
+            cache = json.loads(self.cache_path.read_text(encoding="utf-8"))
+            # Entries of version 1.0 have other names ("produits"…): Farnell is asked again.
+            return {k: v for k, v in cache.items() if "products" in v}
+        except (OSError, ValueError, AttributeError, TypeError):
+            return {}  # damaged cache: start again from zero
 
-    def _ecrire_cache(self) -> None:
-        if not self.chemin_cache:
+    def _write_cache(self) -> None:
+        if not self.cache_path:
             return
-        self.chemin_cache.parent.mkdir(parents=True, exist_ok=True)
-        temporaire = Path(str(self.chemin_cache) + ".tmp")
-        temporaire.write_text(json.dumps(self._cache, ensure_ascii=False, indent=1), encoding="utf-8")
-        temporaire.replace(self.chemin_cache)
+        self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = Path(str(self.cache_path) + ".tmp")
+        temporary.write_text(json.dumps(self._cache, ensure_ascii=False, indent=1), encoding="utf-8")
+        temporary.replace(self.cache_path)
 
 
 # --------------------------------------------------------------------------------------
-# Branchement dans ajout.py
+# Link with add_parts.py
 # --------------------------------------------------------------------------------------
 
 
-def recherche_pour_ajout(client: ClientFarnell):
-    """Fonction de recherche pour ajout.Saisie.
+def lookup_for_adding(client: FarnellClient):
+    """Search function for add_parts.PartEntry.
 
-    Renvoie un dict (produit trouvé), une liste de dicts (MPN proches, à choisir) ou None.
-    Lève FarnellErreur si l'API est indisponible et que le cache ne connaît pas le terme.
+    Returns a dict (product found), a list of dicts (close MPNs, to choose from) or None.
+    Raises FarnellError if the API is unavailable and the cache does not know the term.
     """
 
-    def rechercher(saisie: str):
-        if est_code_farnell(saisie):
-            produit = client.par_code(saisie)
-            return produit.infos() if produit else None
-        produits = client.par_mpn(saisie)
-        exacts = mpn_exacts(produits, saisie)
-        if exacts:
-            return meilleur_code(exacts).infos()
-        # Pas de MPN identique : un candidat par MPN proche (le meilleur code de chacun).
-        par_mpn: Dict[str, List[Produit]] = {}
-        for p in produits:
-            par_mpn.setdefault(normaliser_mpn(p.mpn), []).append(p)
-        return [meilleur_code(ps).infos() for ps in par_mpn.values()][:8] or None
+    def lookup(typed: str):
+        if is_farnell_code(typed):
+            product = client.by_code(typed)
+            return product.info() if product else None
+        products = client.by_mpn(typed)
+        exact = exact_mpns(products, typed)
+        if exact:
+            return best_code(exact).info()
+        # No identical MPN: one candidate per close MPN (the best code of each).
+        by_mpn: Dict[str, List[Product]] = {}
+        for p in products:
+            by_mpn.setdefault(normalize_mpn(p.mpn), []).append(p)
+        return [best_code(ps).info() for ps in by_mpn.values()][:8] or None
 
-    return rechercher
+    return lookup
 
 
-def client_depuis_config(config) -> ClientFarnell:
-    from .config import chemin_cache_farnell
+def client_from_config(config) -> FarnellClient:
+    from .config import farnell_cache_path
 
-    return ClientFarnell(config.cle_api_farnell, config.magasin_farnell, cache=chemin_cache_farnell())
+    return FarnellClient(config.farnell_api_key, config.farnell_store, cache=farnell_cache_path())
 
 
 def main(argv=None) -> int:
     import sys
 
-    from .config import charger_config
+    from .config import load_config
 
-    termes = (argv if argv is not None else sys.argv[1:]) or []
-    if not termes:
+    terms = (argv if argv is not None else sys.argv[1:]) or []
+    if not terms:
         print(__doc__)
         return 1
-    client = client_depuis_config(charger_config())
-    for terme in termes:
+    client = client_from_config(load_config())
+    for term in terms:
         try:
-            if est_code_farnell(terme):
-                produits = [p for p in [client.par_code(terme)] if p]
+            if is_farnell_code(term):
+                products = [p for p in [client.by_code(term)] if p]
             else:
-                produits = client.par_mpn(terme)
-        except FarnellErreur as exc:
-            print(f"{terme}: {exc}")
+                products = client.by_mpn(term)
+        except FarnellError as exc:
+            print(f"{term}: {exc}")
             continue
-        print(f"{terme}: {len(produits)} result(s)")
-        for p in produits[:10]:
-            print(f"  {p.resume()}")
-            print(f"    type {p.type or '?'}, value {p.valeur or '-'}, package {p.boitier or '-'}")
+        print(f"{term}: {len(products)} result(s)")
+        for p in products[:10]:
+            print(f"  {p.summary()}")
+            print(f"    type {p.type or '?'}, value {p.value or '-'}, package {p.package or '-'}")
     return 0
 
 

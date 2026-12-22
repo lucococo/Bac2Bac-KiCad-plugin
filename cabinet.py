@@ -1,7 +1,7 @@
 """Cabinet setup shared with the Bac2Bac app: <csv name>.cabinet.json, next to bacs.csv.
 
 The app writes this file (cabinet.js); the plugin only reads it. Without it, the values of
-config.ini are used (bacs_par_tiroir, hors_servante).
+config.ini are used (bins_per_drawer, outside).
 """
 
 from __future__ import annotations
