@@ -39,7 +39,7 @@ COLUMNS = ("bin", "type", "value", "package", "mpn", "farnell")
 #: A bacs.csv without these columns is valid; a new file has them all.
 RATING_COLUMNS = RATINGS
 
-#: French names of the columns, used by the files made up to now. Both names are read.
+#: French names of the columns, in the files made with version 1.0. Both are read, new files are in English.
 FRENCH_COLUMNS = {
     "bin": "bac",
     "value": "valeur",
@@ -52,6 +52,8 @@ _FROM_FRENCH = {french: name for name, french in FRENCH_COLUMNS.items()}
 
 #: Special bin: the part is in the production box of its board.
 OUTSIDE_BIN = OUTSIDE_LABEL
+#: Its name in the files with French columns.
+FRENCH_OUTSIDE_BIN = "CARTE"
 
 #: Number of bins per drawer (replaced by config.ini).
 BINS_PER_DRAWER = 42
@@ -69,7 +71,7 @@ class StockModified(RuntimeError):
 
 
 def is_cabinet_bin(bin: str) -> bool:
-    '''"A17" -> True; "CARTE", "CUPBOARD", "SHELF 2"… -> False (places outside the cabinet,
+    '''"A17" -> True; "BOARD", "CUPBOARD", "SHELF 2"… -> False (places outside the cabinet,
     ignored when looking for free bins).'''
     return bool(_CABINET_BIN_RE.fullmatch(bin.strip().upper()))
 
@@ -131,7 +133,7 @@ class Stock:
     encoding: str = "utf-8"
     entries: List[Entry] = field(default_factory=list)
     header: List[str] = field(default_factory=lambda: list(COLUMNS + RATING_COLUMNS))
-    french_header: bool = True  # column names of the file: "bac, valeur…" or "bin, value…"
+    french_header: bool = False  # column names of the file: "bac, valeur…" or "bin, value…"
     newline: str = "\n"
     bins_per_drawer: int = BINS_PER_DRAWER
     cabinet: Optional[Cabinet] = None  # settings shared with the app, if any
@@ -148,7 +150,9 @@ class Stock:
 
     @property
     def outside_label(self) -> str:
-        return self.cabinet.outside_label if self.cabinet else OUTSIDE_BIN
+        if self.cabinet:
+            return self.cabinet.outside_label
+        return FRENCH_OUTSIDE_BIN if self.french_header else OUTSIDE_BIN
 
     def capacity(self, drawer: str) -> int:
         """Number of bins of the drawer."""

@@ -86,7 +86,7 @@ class BomLine:
 
 
 def _sort_key(l: BomLine):
-    """Found, by bin (cabinet in drawer order, then CARTE…), then not found, then DNP."""
+    """Found, by bin (cabinet in drawer order, then BOARD…), then not found, then DNP."""
     if l.not_placed:
         return (3, [], ref_sort_key(l.refs[0]))
     if not l.found:

@@ -52,7 +52,7 @@ MPN_FIELDS = (
 )
 
 #: Place of the parts kept outside the cabinet (connectors…): the production box of the board.
-OUTSIDE_LABEL = "CARTE"
+OUTSIDE_LABEL = "BOARD"
 
 #: Values that mean "not placed".
 NOT_PLACED_VALUES = frozenset({"DNP", "DNF", "DNI", "NC", "N/C", "NP", "NM", "NOPOP"})
@@ -515,7 +515,7 @@ class Result:
     @property
     def bin(self) -> str:
         """Bin(s) of the part: "A17", "A17, A18" if there are several, "?" if not found, "DNP" if
-        not placed, "CARTE" if kept outside the cabinet (connectors…)."""
+        not placed, "BOARD" if kept outside the cabinet (connectors…)."""
         if self.method == "not_placed":
             return "DNP"
         if self.method == "outside":
@@ -591,7 +591,7 @@ class Index:
     def __init__(self, entries: Iterable[Entry], outside_types: Iterable[str] = (),
                  outside_label: str = OUTSIDE_LABEL):
         """`outside_types`: types (reference prefixes, "J"…) never kept in the cabinet: their bin is
-        always CARTE, and the stock is only used to find their Farnell code."""
+        always BOARD, and the stock is only used to find their Farnell code."""
         self.entries = list(entries)
         self.outside_label = outside_label
         self.outside_types = frozenset(normalize_type(t) for t in outside_types)

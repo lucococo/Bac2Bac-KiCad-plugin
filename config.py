@@ -76,7 +76,7 @@ class Config:
     kicad_python: str = ""  # empty = found automatically
     #: Reference prefixes ignored everywhere (window, Farnell BOM, iBom): test points.
     excluded_prefixes: Tuple[str, ...] = ("TP",)
-    #: Prefixes never kept in the cabinet (always in CARTE), but still in the iBom and in the
+    #: Prefixes never kept in the cabinet (always in BOARD), but still in the iBom and in the
     #: Farnell BOM: connectors.
     outside_prefixes: Tuple[str, ...] = ("J",)
 

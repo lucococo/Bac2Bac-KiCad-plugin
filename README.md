@@ -69,14 +69,14 @@ Parts added with `add_parts.py` are also written in `bacs.journal.md`, the journ
 ## `bacs.csv`
 
 ```csv
-bac,type,valeur,boitier,mpn,farnell,tension,tolerance,technologie,puissance
+bin,type,value,package,mpn,farnell,voltage,tolerance,technology,power
 A17,C,100n,0603,GRM188R72A104KA35D,1828921,100V,10%,X7R,
 A20,R,330R,1206,,,,0.1%,,0.25W
 B12,U,,LQFP-48,STM32G431CBT6,3369460,,,,
-CARTE,J,USB_C,USB_C_Receptacle,,
+BOARD,J,USB_C,USB_C_Receptacle,,
 ```
 
-The last four columns are optional. A location that is not a drawer letter + bin number (`CARTE`, …) is a place outside the cabinet. `;`-separated files (Excel in French) are accepted. The plugin only ever **appends** lines to the file, with a `bacs.csv.bak` backup, and refuses to write if the file changed since it was read. See the [Bac2Bac README](https://github.com/lucococo/Bac2Bac#csv-format) for the full format.
+The last four columns are optional. A location that is not a drawer letter + bin number (`BOARD`, …) is a place outside the cabinet. `;`-separated files (Excel in French) are accepted, and so are the French column names of older files (`bac`, `valeur`, `boitier`, `tension`, `technologie`, `puissance`, with `CARTE` instead of `BOARD`). The plugin only ever **appends** lines to the file, with a `bacs.csv.bak` backup, and refuses to write if the file changed since it was read. See the [Bac2Bac README](https://github.com/lucococo/Bac2Bac#csv-format) for the full format.
 
 ### Adding parts after an order
 

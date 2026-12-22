@@ -52,6 +52,15 @@ def test_english_column_names(tmp_path):
         stock.save()
 
 
+def test_place_outside_the_cabinet_follows_the_language_of_the_file(tmp_path):
+    for header, label in (("bin,type,value", "BOARD"), ("bac,type,valeur", "CARTE")):
+        f = tmp_path / "bacs.csv"
+        f.write_text(f"{header}\nA1,R,10k\n", encoding="utf-8")
+        assert load_stock(f).outside_label == label
+        assert load_stock(f).index(["J"]).find(Part("J1", "SMA", "x:y")).bin == label
+    assert load_stock(tmp_path / "new.csv").outside_label == "BOARD"
+
+
 def test_french_file_with_an_english_column_of_its_own(tmp_path):
     f = tmp_path / "bacs.csv"
     f.write_text("bac,type,valeur,boitier,mpn,farnell,value\nA1,C,100n,0603,,,2 EUR\n", encoding="utf-8")

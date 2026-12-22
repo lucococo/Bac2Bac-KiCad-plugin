@@ -1,4 +1,4 @@
-"""Test points excluded everywhere, connectors outside the cabinet (always in CARTE)."""
+"""Test points excluded everywhere, connectors outside the cabinet (always in BOARD)."""
 
 from pathlib import Path
 
@@ -13,20 +13,20 @@ SMA = "Connector_Coaxial:SMA_Amphenol_132134-11_Vertical"
 STOCK = [
     Entry("B17", "C", "100n", "0805"),
     Entry("A3", "J", "", "", "897-1262", "3049480"),  # connector put in a bin by mistake
-    Entry("CARTE", "JP", "Jumper_2_Open", "PINHEADER_1X02"),
+    Entry("BOARD", "JP", "Jumper_2_Open", "PINHEADER_1X02"),
 ]
 
 
 def test_connector_not_in_stock_is_outside_the_cabinet():
     r = Index(STOCK, outside_types=["J"]).find(Part("J1", "SMA", SMA))
-    assert r.found and r.bin == "CARTE" and r.method == "outside"
+    assert r.found and r.bin == "BOARD" and r.method == "outside"
 
 
 def test_connector_keeps_its_farnell_code_but_never_a_cabinet_bin():
     r = Index(STOCK, outside_types=["J"]).find(
         Part("J2", "Conn_01x02", "x:y", {"MPN": "897-1262"})
     )
-    assert r.bin == "CARTE" and r.farnell == "3049480"
+    assert r.bin == "BOARD" and r.farnell == "3049480"
 
 
 def test_without_outside_types_connectors_are_ordinary_parts():
@@ -43,11 +43,11 @@ def test_dnp_connector_stays_dnp():
     assert r.bin == "DNP"
 
 
-def test_outside_bom_line_sorted_with_carte():
+def test_outside_bom_line_sorted_with_board():
     ls = group_parts(Index(STOCK, ["J"]).find_all(
         [Part("J1", "SMA", SMA), Part("C1", "100n", C0805), Part("X1", "?", "x:y")]
     ))
-    assert [(l.bin, l.found) for l in ls] == [("B17", True), ("CARTE", True), ("?", False)]
+    assert [(l.bin, l.found) for l in ls] == [("B17", True), ("BOARD", True), ("?", False)]
 
 
 def test_analyze_excludes_test_points(tmp_path):
