@@ -48,8 +48,15 @@ All the settings are described in [`config.example.ini`](config.example.ini): nu
 ### How parts are matched to bins
 
 1. Same MPN (`MPN` field of the symbol, or the value for ICs).
-2. Same type (reference prefix) + same value + same package. Values are compared numerically (`4k7` = 4700, `100n` = `0.1u` = `100 nF`) and the package is read from the footprint (`C_0603_1608Metric` → `0603`, `LQFP-48_7x7mm_P0.5mm` → `LQFP-48`).
-3. Among matching bins, only those compatible with the optional criteria (voltage, tolerance, dielectric, power) are kept, read from the symbol fields or from the value (`100n/50V X7R`, `10k 1% 1/4W`).
+2. Same Farnell code.
+3. Same type (reference prefix) + same value + same package. Values are compared numerically (`4k7` = 4700, `100n` = `0.1u` = `100 nF`) and the package is read from the footprint (`C_0603_1608Metric` → `0603`, `LQFP-48_7x7mm_P0.5mm` → `LQFP-48`).
+4. Among matching bins, only those compatible with the optional criteria (voltage, tolerance, dielectric, power) are kept, read from the symbol fields or from the value (`100n/50V X7R`, `10k 1% 1/4W`).
+
+5. For parts other than R, C, L…: same type + same value as a line of `bacs.csv` that has no package.
+
+A line found by its MPN or Farnell code is ignored, with a warning, when its type or value is not the one of the part: the code in the symbol was probably copied from another part.
+
+The Bac2Bac app uses the same rules. Both are tested with the same cases, `tests/matching_cases.json`.
 
 ### Farnell codes
 

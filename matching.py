@@ -5,7 +5,13 @@ il doit tourner avec le Python embarqué de KiCad et rester testable avec pytest
 
 Ordre de recherche d'un composant :
 1. le MPN (champ « MPN » de l'empreinte, ou « Value » pour les composants non passifs) ;
-2. le triplet type + valeur normalisée + boîtier.
+2. le code Farnell ;
+3. le triplet type + valeur normalisée + boîtier ;
+4. pour un composant non passif, le type + la valeur, sur les lignes de bacs.csv sans boîtier.
+
+L'application Bac2Bac applique les mêmes règles (renderer/matching.js). Les cas communs aux deux
+sont dans tests/matching_cases.json (test/matching_cases.json dans l'application) : modifier les
+règles et les cas des deux côtés à la fois.
 
 Critères complémentaires (colonnes facultatives de bacs.csv : tension, tolerance, technologie,
 puissance) : parmi les lignes du triplet, seules celles compatibles avec ce que demande le
@@ -494,7 +500,7 @@ class Composant:
 class Resultat:
     composant: Composant
     candidats: List[Entree] = field(default_factory=list)
-    methode: str = ""  # "mpn", "triplet", "hors_servante", "non_monte" ou "" si non trouvé
+    methode: str = ""  # "mpn", "farnell", "triplet", "valeur", "hors_servante", "non_monte" ou "" si non trouvé
     alertes: List[str] = field(default_factory=list)  # incohérences à signaler
 
     @property
@@ -587,14 +593,22 @@ class Index:
         self.entrees = list(entrees)
         self.hors_servante = frozenset(normaliser_type(t) for t in hors_servante)
         self.par_mpn: Dict[str, List[Entree]] = defaultdict(list)
+        self.par_farnell: Dict[str, List[Entree]] = defaultdict(list)
         self.par_triplet: Dict[Cle, List[Entree]] = defaultdict(list)
+        self.par_valeur: Dict[tuple, List[Entree]] = defaultdict(list)  # non passifs sans boîtier
         for e in self.entrees:
             mpn = normaliser_mpn(e.mpn)
             if mpn:
                 self.par_mpn[mpn].append(e)
+            farnell = normaliser_mpn(e.farnell)
+            if farnell:
+                self.par_farnell[farnell].append(e)
             cle = cle_triplet(e.type, e.valeur, e.boitier)
             if cle:
                 self.par_triplet[cle].append(e)
+            t = normaliser_type(e.type)
+            if t and t not in TYPES_PASSIFS and e.valeur and not normaliser_boitier(e.boitier):
+                self.par_valeur[(t, cle_valeur(e.valeur, t))].append(e)
 
     def chercher(self, composant: Composant) -> Resultat:
         if composant.non_monte:
@@ -607,17 +621,12 @@ class Index:
     def _chercher(self, composant: Composant) -> Resultat:
         alertes: List[str] = []
         for mpn in composant.mpn_candidats():
-            trouves = self.par_mpn.get(normaliser_mpn(mpn), [])
-            valides = []
-            for e in trouves:
-                bloquantes, mineures = incoherences(composant, e)
-                if bloquantes:
-                    alertes.append(f"MPN {mpn} ignoré : " + ", ".join(bloquantes))
-                else:
-                    alertes.extend(f"MPN {mpn} : {m}" for m in mineures)
-                    valides.append(e)
+            valides = self._par_code(composant, self.par_mpn, mpn, "MPN", alertes)
             if valides:
                 return Resultat(composant, valides, "mpn", alertes)
+        valides = self._par_code(composant, self.par_farnell, composant.farnell, "code Farnell", alertes)
+        if valides:
+            return Resultat(composant, valides, "farnell", alertes)
         cle = cle_triplet(composant.ref, composant.valeur, composant.empreinte)
         if cle:
             trouves = self.par_triplet.get(cle, [])
@@ -633,7 +642,23 @@ class Index:
                 compatibles.sort(key=lambda e: demande.rang(e.criteres))  # tri stable
                 return Resultat(composant, compatibles, "triplet", alertes)
             alertes.extend(ecartes)  # signalés seulement si aucun bac ne convient
+        nommes = self.par_valeur.get((composant.type, cle_valeur(composant.valeur, composant.type)))
+        if nommes:
+            return Resultat(composant, list(nommes), "valeur", alertes)
         return Resultat(composant, alertes=alertes)
+
+    @staticmethod
+    def _par_code(composant, index, code: str, nom: str, alertes: List[str]) -> List[Entree]:
+        """Lignes ayant ce MPN ou ce code Farnell, sans celles d'un autre type ou d'une autre valeur."""
+        valides = []
+        for e in index.get(normaliser_mpn(code), []):
+            bloquantes, mineures = incoherences(composant, e)
+            if bloquantes:
+                alertes.append(f"{nom} {code} ignoré : " + ", ".join(bloquantes))
+            else:
+                alertes.extend(f"{nom} {code} : {m}" for m in mineures)
+                valides.append(e)
+        return valides
 
     def chercher_tous(self, composants: Iterable[Composant]) -> List[Resultat]:
         return [self.chercher(c) for c in composants]

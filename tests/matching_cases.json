@@ -1,0 +1,52 @@
+{
+  "about": "Matching rules shared by the Bac2Bac app (test/) and its KiCad plugin (tests/): keep the two copies identical. Parts are made up.",
+  "values": [
+    ["4k7", "R", 4700, "4k7"], ["4.7k", "R", 4700, "4k7"], ["4,7k", "R", 4700, "4k7"], ["100", "R", 100, "100R"],
+    ["49.9", "R", 49.9, "49R9"], ["1MEG", "R", 1000000, "1M"], ["1000k", "R", 1000000, "1M"], ["0", "R", 0, "0R"],
+    ["0.5", "R", 0.5, "0R5"], ["10m", "R", 0.01, "0R01"], ["10k 1%", "R", 10000, "10k"], ["4.7k5", "R", null, "4.7k5"],
+    ["0.1uF", "C", 1e-7, "100n"], ["100 nF", "C", 1e-7, "100n"], ["100N", "C", 1e-7, "100n"], ["4.7µF", "C", 4.7e-6, "4u7"],
+    ["100n/50V X7R", "C", 1e-7, "100n"], ["10uH", "L", 1e-5, "10u"], ["25MHz", "Y", 25000000, "25MHz"],
+    ["LM358", "U", null, "LM358"], ["", "R", null, ""]
+  ],
+  "packages": [
+    ["Capacitor_SMD:C_0603_1608Metric", "0603"], ["0603", "0603"], ["Package_QFP:LQFP-48_7x7mm_P0.5mm", "LQFP-48"],
+    ["D_SOD-323_HandSoldering", "SOD-323"], ["QFN-32-1EP_5x5mm", "QFN-32"], ["SOT-23-3", "SOT-23"],
+    ["SOT95P280X90-5N", "SOT-23-5"], ["CP_Elec_6.3x5.4", "ELEC_6.3X5.4"], ["", ""]
+  ],
+  "stock": [
+    { "bac": "A1", "type": "R", "valeur": "10k", "boitier": "0603", "mpn": "RES-10K" },
+    { "bac": "A2", "type": "R", "valeur": "4k7", "boitier": "0603", "tolerance": "1%", "puissance": "1/10W" },
+    { "bac": "B1", "type": "C", "valeur": "100n", "boitier": "0603", "tension": "16V", "technologie": "X7R" },
+    { "bac": "B2", "type": "C", "valeur": "100n", "boitier": "0603", "tension": "100", "technologie": "X7R" },
+    { "bac": "B3", "type": "C", "valeur": "100n", "boitier": "0603", "tension": "50V", "technologie": "X7R" },
+    { "bac": "B4", "type": "C", "valeur": "10p", "boitier": "0603", "technologie": "NP0" },
+    { "bac": "D1", "type": "LED", "valeur": "Green", "boitier": "0805", "mpn": "LED-GREEN" },
+    { "bac": "E1", "type": "U", "valeur": "", "boitier": "LQFP-48", "mpn": "MCU-48", "farnell": "1000001" },
+    { "bac": "E2", "type": "U", "valeur": "LM358", "boitier": "SOIC-8" },
+    { "bac": "E3", "type": "U", "valeur": "LDO33", "boitier": "SOT-23" },
+    { "bac": "E4", "type": "PS", "valeur": "DCDC-5V", "boitier": "" },
+    { "bac": "A9", "type": "R", "valeur": "22k", "boitier": "" }
+  ],
+  "parts": [
+    { "name": "same value written differently", "ref": "R1", "value": "4.7k", "footprint": "R_0603_1608Metric", "bins": ["A2"], "via": "value" },
+    { "name": "rating accepted", "ref": "R2", "value": "4k7 1%", "footprint": "R_0603_1608Metric", "bins": ["A2"], "via": "value" },
+    { "name": "tolerance not good enough", "ref": "R3", "value": "4k7 0.1%", "footprint": "R_0603_1608Metric", "bins": [], "via": null },
+    { "name": "power too low", "ref": "R4", "value": "4k7 1/4W", "footprint": "R_0603_1608Metric", "bins": [], "via": null },
+    { "name": "other package", "ref": "R5", "value": "10k", "footprint": "R_0805_2012Metric", "bins": [], "via": null },
+    { "name": "MPN of another value is ignored", "ref": "R6", "value": "4k7", "footprint": "R_0603_1608Metric", "mpn": "RES-10K", "bins": ["A2"], "via": "value" },
+    { "name": "MPN of another type is ignored", "ref": "C1", "value": "10p", "footprint": "C_0603_1608Metric", "mpn": "MCU-48", "bins": ["B4"], "via": "value" },
+    { "name": "stock line of a passive without package is not enough", "ref": "R7", "value": "22k", "footprint": "R_0603_1608Metric", "bins": [], "via": null },
+    { "name": "exact voltage first, too low excluded", "ref": "C2", "value": "100n/50V X7R", "footprint": "C_0603_1608Metric", "bins": ["B3", "B2"], "via": "value" },
+    { "name": "no rating asked: every bin", "ref": "C3", "value": "0.1uF", "footprint": "C_0603_1608Metric", "bins": ["B1", "B2", "B3"], "via": "value" },
+    { "name": "NP0 is C0G", "ref": "C4", "value": "10p C0G", "footprint": "C_0603_1608Metric", "bins": ["B4"], "via": "value" },
+    { "name": "other dielectric", "ref": "C5", "value": "10p X7R", "footprint": "C_0603_1608Metric", "bins": [], "via": null },
+    { "name": "value is the MPN", "ref": "U1", "value": "mcu-48", "footprint": "LQFP-48_7x7mm_P0.5mm", "bins": ["E1"], "via": "mpn" },
+    { "name": "IC prefix is U", "ref": "IC2", "value": "LM358", "footprint": "SOIC-8_3.9x4.9mm_P1.27mm", "bins": ["E2"], "via": "value" },
+    { "name": "Farnell code", "ref": "U3", "value": "Controller", "footprint": "LQFP-48_7x7mm_P0.5mm", "farnell": "1000001", "bins": ["E1"], "via": "farnell" },
+    { "name": "Farnell code of another type is ignored", "ref": "R8", "value": "10k", "footprint": "R_0603_1608Metric", "farnell": "1000001", "bins": ["A1"], "via": "value" },
+    { "name": "SOT-23-5 is not SOT-23", "ref": "U4", "value": "LDO33", "footprint": "SOT-23-5", "bins": [], "via": null },
+    { "name": "LED and D are the same kind for an MPN", "ref": "D1", "value": "Green", "footprint": "LED_0805_2012Metric", "mpn": "LED-GREEN", "bins": ["D1"], "via": "mpn" },
+    { "name": "non-passive stocked without package, by its name", "ref": "PS1", "value": "DCDC-5V", "footprint": "Converter_DCDC_THT", "bins": ["E4"], "via": "value" },
+    { "name": "unknown part", "ref": "U5", "value": "XYZ", "footprint": "SOIC-8_3.9x4.9mm_P1.27mm", "mpn": "XYZ-1", "farnell": "1", "bins": [], "via": null }
+  ]
+}
