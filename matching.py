@@ -350,13 +350,13 @@ class Criteres:
         """Ce qui rend `offre` (ligne d'inventaire, produit) inutilisable pour cette demande."""
         pb = []
         if self.tension and offre.tension and offre.tension < self.tension:
-            pb.append(f"tension {_g(offre.tension)}V < {_g(self.tension)}V")
+            pb.append(f"voltage {_g(offre.tension)}V < {_g(self.tension)}V")
         if self.tolerance and offre.tolerance and offre.tolerance > self.tolerance:
-            pb.append(f"tolérance {_g(offre.tolerance)}% > {_g(self.tolerance)}%")
+            pb.append(f"tolerance {_g(offre.tolerance)}% > {_g(self.tolerance)}%")
         if self.puissance and offre.puissance and offre.puissance < self.puissance:
-            pb.append(f"puissance {_g(offre.puissance)}W < {_g(self.puissance)}W")
+            pb.append(f"power {_g(offre.puissance)}W < {_g(self.puissance)}W")
         if self.technologie and offre.technologie and offre.technologie != self.technologie:
-            pb.append(f"technologie {offre.technologie} ≠ {self.technologie}")
+            pb.append(f"technology {offre.technologie} ≠ {self.technologie}")
         return pb
 
     def rang(self, offre: "Criteres") -> Tuple[int, int]:
@@ -571,17 +571,17 @@ def incoherences(composant: Composant, entree: Entree) -> Tuple[List[str], List[
     te = normaliser_type(entree.type)
     te = _TYPES_EQUIVALENTS.get(te, te)
     if te and tc and te != tc:
-        bloquantes.append(f"type {composant.type} ≠ {entree.type} (bac {entree.bac})")
+        bloquantes.append(f"type {composant.type} ≠ {entree.type} (bin {entree.bac})")
     if composant.type in TYPES_PASSIFS and entree.valeur:
         vc, ve = parse_valeur(composant.valeur), parse_valeur(entree.valeur)
         if vc is not None and ve is not None and _arrondi(vc) != _arrondi(ve):
             bloquantes.append(
-                f"valeur {composant.valeur} ≠ {entree.valeur} (bac {entree.bac})"
+                f"value {composant.valeur} ≠ {entree.valeur} (bin {entree.bac})"
             )
     be = normaliser_boitier(entree.boitier)
     if be and composant.boitier and be != composant.boitier:
-        mineures.append(f"boîtier {composant.boitier} ≠ {be} (bac {entree.bac})")
-    mineures.extend(f"{e} (bac {entree.bac})" for e in composant.criteres.ecarts(entree.criteres))
+        mineures.append(f"package {composant.boitier} ≠ {be} (bin {entree.bac})")
+    mineures.extend(f"{e} (bin {entree.bac})" for e in composant.criteres.ecarts(entree.criteres))
     return bloquantes, mineures
 
 
@@ -627,7 +627,7 @@ class Index:
             valides = self._par_code(composant, self.par_mpn, mpn, "MPN", alertes)
             if valides:
                 return Resultat(composant, valides, "mpn", alertes)
-        valides = self._par_code(composant, self.par_farnell, composant.farnell, "code Farnell", alertes)
+        valides = self._par_code(composant, self.par_farnell, composant.farnell, "Farnell code", alertes)
         if valides:
             return Resultat(composant, valides, "farnell", alertes)
         cle = cle_triplet(composant.ref, composant.valeur, composant.empreinte)
@@ -638,7 +638,7 @@ class Index:
             for e in trouves:
                 ecarts = demande.ecarts(e.criteres)
                 if ecarts:
-                    ecartes.append(f"bac {e.bac} écarté : " + ", ".join(ecarts))
+                    ecartes.append(f"bin {e.bac} excluded: " + ", ".join(ecarts))
                 else:
                     compatibles.append(e)
             if compatibles:
@@ -657,9 +657,9 @@ class Index:
         for e in index.get(normaliser_mpn(code), []):
             bloquantes, mineures = incoherences(composant, e)
             if bloquantes:
-                alertes.append(f"{nom} {code} ignoré : " + ", ".join(bloquantes))
+                alertes.append(f"{nom} {code} ignored: " + ", ".join(bloquantes))
             else:
-                alertes.extend(f"{nom} {code} : {m}" for m in mineures)
+                alertes.extend(f"{nom} {code}: {m}" for m in mineures)
                 valides.append(e)
         return valides
 

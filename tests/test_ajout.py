@@ -1,7 +1,7 @@
 import pytest
 
-from servante_ibom.ajout import Saisie
-from servante_ibom.inventaire import charger
+from bac2bac_kicad.ajout import Saisie
+from bac2bac_kicad.inventaire import charger
 
 ENTETE = "bac,type,valeur,boitier,mpn,farnell\n"
 
@@ -51,31 +51,31 @@ def test_code_farnell_detecte(csv):
 
 def test_doublon_renvoie_le_bac_existant(csv):
     sortie = lancer(csv, ["1414664", ""])
-    assert "Déjà en stock : bac B1" in sortie
+    assert "Already in stock: bin B1" in sortie
     assert len(charger(csv).entrees) == 3
 
 
 def test_doublon_mpn_saisi_apres_coup(csv):
     sortie = lancer(csv, ["9999999", "C", "100n", "0805", "grm21br71h104ka01l", ""])
-    assert "Déjà en stock : bac B1" in sortie
+    assert "Already in stock: bin B1" in sortie
     assert len(charger(csv).entrees) == 3
 
 
 def test_bac_occupe_refuse_puis_autre_bac(csv):
     # MPN, type, valeur, boîtier, farnell, bac A1 (occupé), refus du partage, bac A5.
     sortie = lancer(csv, ["MPN-X", "R", "2k2", "0805", "", "A1", "n", "A5", ""])
-    assert "Le bac A1 est déjà occupé" in sortie
+    assert "Bin A1 is already used" in sortie
     assert charger(csv).entrees[-1].bac == "A5"
 
 
 def test_bac_occupe_partage(csv):
-    lancer(csv, ["MPN-Y", "R", "2k2", "0805", "", "A1", "o", ""])
+    lancer(csv, ["MPN-Y", "R", "2k2", "0805", "", "A1", "y", ""])
     assert [e.valeur for e in charger(csv).occupants("A1")] == ["1k", "2k2"]
 
 
 def test_composant_identique_annule(csv):
     sortie = lancer(csv, ["MPN-Z", "R", "10000", "0805", "", "n", ""])
-    assert "Composant identique" in sortie and "A2" in sortie
+    assert "Identical part" in sortie and "A2" in sortie
     assert len(charger(csv).entrees) == 3
 
 
@@ -86,7 +86,7 @@ def test_valeur_illisible_redemandee(csv):
 
 def test_type_obligatoire(csv):
     sortie = lancer(csv, ["MPN-V", "", "123", "U", "", "SOIC-8", "", "", ""])
-    assert "Type obligatoire" in sortie
+    assert "The type is required" in sortie
     e = charger(csv).entrees[-1]
     assert (e.type, e.boitier, e.bac) == ("U", "SOIC-8", "C1")  # nouveau type -> tiroir vide
 
@@ -98,14 +98,14 @@ def test_hors_servante_partage_sans_question(csv):
 
 
 def test_fichier_verrouille(csv, monkeypatch):
-    from servante_ibom import inventaire
+    from bac2bac_kicad import inventaire
 
     def refus(*args, **kwargs):
         raise PermissionError
 
     monkeypatch.setattr(inventaire.os, "replace", refus)
     sortie = lancer(csv, ["MPN-L", "R", "47k", "0805", "", "", ""])
-    assert "ouvert dans Excel" in sortie
+    assert "open in Excel" in sortie
     assert len(charger(csv).entrees) == 3
 
 
@@ -154,7 +154,7 @@ def test_api_tout_prerempli_mpn_tape(csv):
 def test_api_doublon_detecte_par_le_code_trouve(csv):
     infos = dict(INFOS_R, farnell="1414664", mpn="AUTRE", type="C", valeur="100n")
     sortie = lancer_avec_api(csv, ["AUTRE", ""], lambda s: infos)
-    assert "Déjà en stock : bac B1" in sortie
+    assert "Already in stock: bin B1" in sortie
 
 
 def test_api_liste_de_choix(csv):
@@ -174,13 +174,13 @@ def test_api_liste_aucun_choix(csv):
 
 
 def test_api_indisponible_saisie_manuelle(csv):
-    from servante_ibom.farnell_api import FarnellErreur
+    from bac2bac_kicad.farnell_api import FarnellErreur
 
     def panne(s):
         raise FarnellErreur("API Farnell injoignable")
 
     sortie = lancer_avec_api(csv, ["MPN-P", "R", "68k", "0805", "", "", ""], panne)
-    assert "API Farnell indisponible" in sortie
+    assert "Farnell API unavailable" in sortie
     assert charger(csv).entrees[-1].valeur == "68k"
 
 
@@ -192,12 +192,12 @@ def test_tiret_vide_un_champ_propose(csv):
 def test_doublon_verifie_avant_l_api(csv):
     appels = []
     sortie = lancer_avec_api(csv, ["GRM21BR71H104KA01L", ""], lambda s: appels.append(s))
-    assert "Déjà en stock : bac B1" in sortie
+    assert "Already in stock: bin B1" in sortie
     assert appels == []
 
 
 def test_ci_sans_valeur_pas_identiques(csv):
     lancer(csv, ["74LVC1G17", "U", "", "SOT-23-5", "", "", ""])
     sortie = lancer(csv, ["OPA356", "U", "", "SOT-23-5", "", "", ""])
-    assert "Composant identique" not in sortie
+    assert "Identical part" not in sortie
     assert len(charger(csv).entrees) == 5

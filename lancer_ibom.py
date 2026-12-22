@@ -58,9 +58,9 @@ def trouver_ibom(chemin_config: str = "") -> Path:
         if c.is_file():
             return c
     raise IbomErreur(
-        "iBom introuvable. Installez « Interactive Html Bom » avec le gestionnaire de plugins "
-        "(PCM) de KiCad, ou indiquez le chemin de generate_interactive_bom.py dans config.ini "
-        "(section [ibom], clé chemin)."
+        "iBom not found. Install \"Interactive Html Bom\" with KiCad's Plugin and Content Manager, "
+        "or set the path of generate_interactive_bom.py in config.ini "
+        "(section [ibom], key chemin)."
     )
 
 
@@ -80,7 +80,7 @@ def trouver_python(chemin_config: str = "") -> Path:
         if c.is_file():
             return c
     raise IbomErreur(
-        "Python de KiCad introuvable : indiquez-le dans config.ini (section [ibom], clé python)."
+        "KiCad's Python not found: set it in config.ini (section [ibom], key python)."
     )
 
 
@@ -114,7 +114,7 @@ def commande_ibom(
     remplace celle de l'ini, on y recopie donc la sienne.
     """
     champs_affiches = ["Value", "Footprint"] + CHAMPS_IBOM
-    champs_groupes = ["Value", "Footprint", "Bac", "Farnell"]
+    champs_groupes = ["Value", "Footprint", "Bin", "Farnell"]
     blacklist = []
     if prefixes_exclus:
         blacklist = blacklist_ini(pcb, script)
@@ -149,9 +149,9 @@ def lancer_ibom(commande: List[str], timeout: float = 300) -> Tuple[bool, str]:
             timeout=timeout, env=env, **options,
         )
     except subprocess.TimeoutExpired:
-        return False, f"iBom n'a pas terminé en {timeout:.0f} s."
+        return False, f"iBom did not finish within {timeout:.0f} s."
     except OSError as exc:
-        return False, f"Impossible de lancer iBom : {exc}"
+        return False, f"Could not start iBom: {exc}"
     sortie = (resultat.stdout or "") + (resultat.stderr or "")
     return resultat.returncode == 0, sortie.strip()
 

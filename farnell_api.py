@@ -16,7 +16,7 @@ from __future__ import annotations
 
 if __name__ == "__main__" and not __package__:
     # Lancé comme script (« python farnell_api.py ») : on se rattache au package pour les imports
-    # relatifs (le dossier doit s'appeler servante_ibom, comme dans KiCad).
+    # relatifs (le dossier doit s'appeler bac2bac_kicad, comme dans KiCad).
     import sys as _sys
     from pathlib import Path as _Path
 
@@ -228,7 +228,7 @@ class Produit:
         prix = f", {self.prix_unitaire:.3f} €" if self.prix_unitaire is not None else ""
         bobine = " (re-reel)" if self.bobine else ""
         return (
-            f"{self.sku}{bobine} : {self.fabricant} {self.mpn}, stock {self.stock}, "
+            f"{self.sku}{bobine}: {self.fabricant} {self.mpn}, stock {self.stock}, "
             f"min {self.min_commande}{prix}"
         )
 
@@ -349,7 +349,7 @@ class ClientFarnell:
 
     def _appel(self, terme: str) -> List[Produit]:
         if not self.cle:
-            raise FarnellErreur("pas de clé API Farnell (config.ini, section [farnell])")
+            raise FarnellErreur("no Farnell API key (config.ini, section [farnell])")
         attente = INTERVALLE_MIN - (time.monotonic() - self._dernier_appel)
         if attente > 0:
             time.sleep(attente)
@@ -368,17 +368,17 @@ class ClientFarnell:
                 donnees = json.loads(reponse.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             if exc.code in (401, 403):
-                raise FarnellErreur("clé API refusée par Farnell (HTTP %d)" % exc.code) from None
-            raise FarnellErreur(f"erreur HTTP {exc.code} de l'API Farnell") from None
+                raise FarnellErreur("API key refused by Farnell (HTTP %d)" % exc.code) from None
+            raise FarnellErreur(f"HTTP error {exc.code} from the Farnell API") from None
         except (urllib.error.URLError, OSError, TimeoutError) as exc:
-            raise FarnellErreur(f"API Farnell injoignable ({self._masquer(exc)})") from None
+            raise FarnellErreur(f"Farnell API unreachable ({self._masquer(exc)})") from None
         except ValueError:
-            raise FarnellErreur("réponse illisible de l'API Farnell") from None
+            raise FarnellErreur("unreadable answer from the Farnell API") from None
         finally:
             self._dernier_appel = time.monotonic()
 
         if "Fault" in donnees:
-            raise FarnellErreur(f"API Farnell : {self._masquer(donnees['Fault'])}")
+            raise FarnellErreur(f"Farnell API: {self._masquer(donnees['Fault'])}")
         produits = []
         for retour in donnees.values():
             if isinstance(retour, dict):
@@ -458,12 +458,12 @@ def main(argv=None) -> int:
             else:
                 produits = client.par_mpn(terme)
         except FarnellErreur as exc:
-            print(f"{terme} : {exc}")
+            print(f"{terme}: {exc}")
             continue
-        print(f"{terme} : {len(produits)} résultat(s)")
+        print(f"{terme}: {len(produits)} result(s)")
         for p in produits[:10]:
             print(f"  {p.resume()}")
-            print(f"    type {p.type or '?'}, valeur {p.valeur or '-'}, boîtier {p.boitier or '-'}")
+            print(f"    type {p.type or '?'}, value {p.valeur or '-'}, package {p.boitier or '-'}")
     return 0
 
 

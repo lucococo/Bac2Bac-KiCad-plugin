@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from servante_ibom.config import charger_config, enregistrer_chemin_inventaire
+from bac2bac_kicad.config import charger_config, enregistrer_chemin_inventaire
 
 EXEMPLE = (
     "; commentaire\r\n[inventaire]\r\n; Chemin vers bacs.csv\r\nchemin = bacs.csv\r\n"
@@ -43,9 +43,9 @@ def test_cree_config_depuis_exemple(tmp_path):
     assert (tmp_path / "config.example.ini").read_text(encoding="utf-8") == "[bom]\nnombre_cartes = 3\n"
 
 
-# --- Dossier utilisateur (%APPDATA%\servante_ibom) -------------------------------------
+# --- Dossier utilisateur (%APPDATA%\bac2bac_kicad) -------------------------------------
 
-import servante_ibom.config as module_config
+import bac2bac_kicad.config as module_config
 
 
 def _installation(tmp_path, monkeypatch, ancien=False):
@@ -55,9 +55,9 @@ def _installation(tmp_path, monkeypatch, ancien=False):
     (plugin / "config.example.ini").write_text("[inventaire]\nchemin = bacs.csv\n", encoding="utf-8")
     if ancien:
         (plugin / "config.ini").write_text("[bom]\nnombre_cartes = 5\n", encoding="utf-8")
-    utilisateur = tmp_path / "appdata" / "servante_ibom"
+    utilisateur = tmp_path / "appdata" / "bac2bac_kicad"
     monkeypatch.setattr(module_config, "DOSSIER_PLUGIN", plugin)
-    monkeypatch.setenv("SERVANTE_IBOM_DOSSIER", str(utilisateur))
+    monkeypatch.setenv("BAC2BAC_KICAD_DIR", str(utilisateur))
     return plugin, utilisateur
 
 
@@ -98,3 +98,14 @@ def test_variables_environnement_dans_le_chemin(tmp_path, monkeypatch):
         assert charger_config(ini).chemin_inventaire == tmp_path / "x" / "bacs.csv"
     else:
         charger_config(ini)  # pas d'erreur d'interpolation de configparser
+
+
+def test_settings_of_version_1_0_are_still_used(tmp_path, monkeypatch):
+    _, user = _installation(tmp_path, monkeypatch, ancien=True)
+    old = user.with_name("servante_ibom")
+    old.mkdir(parents=True)
+    (old / "config.ini").write_text("[bom]\nnombre_cartes = 7\n", encoding="utf-8")
+    config = charger_config()
+    assert config.nombre_cartes == 7
+    assert config.chemin_inventaire == old / "bacs.csv"  # relative path: next to the old config.ini
+    assert module_config.chemin_cache_farnell() == old / "farnell_cache.json"

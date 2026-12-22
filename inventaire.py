@@ -252,7 +252,7 @@ class Inventaire:
         tension/tolerance/technologie/puissance en forme canonique)."""
         inconnus = set(criteres) - set(COLONNES_CRITERES)
         if inconnus:
-            raise TypeError(f"critère(s) inconnu(s) : {', '.join(sorted(inconnus))}")
+            raise TypeError(f"unknown rating(s): {', '.join(sorted(inconnus))}")
         return Entree(
             bac=bac.strip().upper(),
             type=normaliser_type(type_),
@@ -285,7 +285,7 @@ class Inventaire:
         actuel = self.chemin.read_bytes() if self.chemin.exists() else None
         if actuel != self._octets:
             raise InventaireModifie(
-                f"{self.chemin.name} a été modifié depuis son chargement : rechargez-le."
+                f"{self.chemin.name} was modified since it was loaded: reload it."
             )
         manquantes = [c for c in COLONNES if c not in self.entete]
         manquantes += [
@@ -294,8 +294,8 @@ class Inventaire:
         ]
         if manquantes:
             raise ValueError(
-                f"{self.chemin.name} : colonne(s) {', '.join(manquantes)} absente(s) de l'en-tête "
-                "(ajoutez-la(les) à la première ligne, dans le tableur)."
+                f"{self.chemin.name}: missing column(s) {', '.join(manquantes)} "
+                "(add them to the first line, in a spreadsheet)."
             )
 
         tampon = io.StringIO()
@@ -314,7 +314,7 @@ class Inventaire:
         try:
             octets_ajout = ajout.encode(self._encodage_ajout(actuel))
         except UnicodeEncodeError as exc:
-            raise ValueError(f"caractère non représentable en {self.encodage} : {exc}") from exc
+            raise ValueError(f"character that {self.encodage} cannot hold: {exc}") from exc
         nouveau = (actuel or b"") + octets_ajout
 
         sauvegarde = None
@@ -396,7 +396,7 @@ def charger(chemin: Union[str, Path], bacs_par_tiroir: int = BACS_PAR_TIROIR) ->
         inv.entete = list(COLONNES + COLONNES_CRITERES)
         return inv
     if "bac" not in inv.entete:
-        raise ValueError(f"{chemin} : colonne « bac » absente (en-tête lu : {inv.entete})")
+        raise ValueError(f'{chemin}: no "bac" column (first line: {inv.entete})')
 
     for num, ligne in enumerate(lecteur, start=2):
         valeurs = dict(zip(inv.entete, (c.strip() for c in ligne)))

@@ -1,5 +1,5 @@
-from servante_ibom.matching import Composant
-from servante_ibom.inventaire import charger
+from bac2bac_kicad.matching import Composant
+from bac2bac_kicad.inventaire import charger
 
 
 def test_csv_virgule_utf8(tmp_path):
@@ -37,7 +37,7 @@ def test_csv_excel_francais(tmp_path):
 
 
 def test_bacs_servante_et_speciaux():
-    from servante_ibom.inventaire import est_bac_servante
+    from bac2bac_kicad.inventaire import est_bac_servante
 
     assert est_bac_servante("A17") and est_bac_servante("b3")
     assert not est_bac_servante("CARTE")

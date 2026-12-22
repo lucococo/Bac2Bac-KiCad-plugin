@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from servante_ibom.inventaire import formater_valeur
-from servante_ibom.matching import Composant, Entree, Index, normaliser_boitier, parse_valeur
+from bac2bac_kicad.inventaire import formater_valeur
+from bac2bac_kicad.matching import Composant, Entree, Index, normaliser_boitier, parse_valeur
 
 CAS = json.loads((Path(__file__).parent / "matching_cases.json").read_text(encoding="utf-8"))
 METHODES = {"mpn": {"mpn"}, "farnell": {"farnell"}, "value": {"triplet", "valeur"}, None: {""}}

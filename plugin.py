@@ -26,11 +26,11 @@ DOSSIER = Path(__file__).resolve().parent
 TITRE = "Bac2Bac KiCad plugin"
 
 
-class ServanteIbomPlugin(pcbnew.ActionPlugin):
+class Bac2BacPlugin(pcbnew.ActionPlugin):
     def defaults(self):
         self.name = TITRE
         self.category = "BOM"
-        self.description = "iBom avec le bac de chaque composant dans la servante CMS et BOM Farnell"
+        self.description = "iBOM with the bin of every part in the component cabinet, and Farnell BOM"
         self.show_toolbar_button = True
         self.icon_file_name = str(DOSSIER / "icon.png")
         self.dark_icon_file_name = str(DOSSIER / "icon_dark.png")
@@ -43,7 +43,7 @@ class ServanteIbomPlugin(pcbnew.ActionPlugin):
             analyse = analyser(composants_depuis_board(board), config)
         except Exception:
             wx.MessageBox(
-                f"Erreur pendant l'analyse :\n\n{traceback.format_exc()}",
+                f"Error during the analysis:\n\n{traceback.format_exc()}",
                 TITRE, wx.OK | wx.ICON_ERROR, parent,
             )
             return
@@ -56,10 +56,10 @@ class ServanteIbomPlugin(pcbnew.ActionPlugin):
 # Fenêtre de résultats
 # --------------------------------------------------------------------------------------
 
-_COLONNES = [("Bac", 90), ("Qté", 45), ("Références", 200), ("Valeur", 100), ("Boîtier", 100),
-             ("Critères", 120), ("MPN", 160), ("Farnell", 80)]
+_COLONNES = [("Bin", 90), ("Qty", 45), ("References", 200), ("Value", 100), ("Package", 100),
+             ("Ratings", 120), ("MPN", 160), ("Farnell", 80)]
 
-AIDE = "Clic droit : copier le MPN ou chercher sur Farnell  ·  Ctrl+C : copier le MPN  ·  Double-clic : chercher sur Farnell"
+AIDE = "Right-click: copy the MPN or search on Farnell  ·  Ctrl+C: copy the MPN  ·  Double-click: search on Farnell"
 
 
 class DialogueResultats(wx.Dialog):
@@ -69,7 +69,7 @@ class DialogueResultats(wx.Dialog):
         self.config = config
         self.analyse = analyse
         self.rapport: Rapport = None
-        nom = self.pcb.stem if self.pcb else "(PCB non enregistré)"
+        nom = self.pcb.stem if self.pcb else "(PCB not saved)"
         super().__init__(
             parent, title=f"{TITRE} – {nom}", size=(980, 680),
             style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER,
@@ -85,40 +85,40 @@ class DialogueResultats(wx.Dialog):
         racine.Add(aide, 0, wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
         # Génération
-        boite = wx.StaticBoxSizer(wx.HORIZONTAL, self, "Générer iBom + BOM Farnell")
+        boite = wx.StaticBoxSizer(wx.HORIZONTAL, self, "Generate iBOM + Farnell BOM")
         cadre = boite.GetStaticBox()
-        boite.Add(wx.StaticText(cadre, label="Nombre de cartes :"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
+        boite.Add(wx.StaticText(cadre, label="Number of boards:"), 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 5)
         self.nb_cartes = wx.SpinCtrl(cadre, min=1, max=10000, initial=max(1, config.nombre_cartes))
         boite.Add(self.nb_cartes, 0, wx.RIGHT, 15)
-        self.avec_api = wx.CheckBox(cadre, label="Chercher les codes Farnell manquants (API)")
+        self.avec_api = wx.CheckBox(cadre, label="Search for the missing Farnell codes (API)")
         self.avec_api.SetValue(bool(config.cle_api_farnell))
         self.avec_api.Enable(bool(config.cle_api_farnell))
         if not config.cle_api_farnell:
-            self.avec_api.SetToolTip("Pas de clé API dans config.ini (section [farnell]).")
+            self.avec_api.SetToolTip("No API key in config.ini (section [farnell]).")
         boite.Add(self.avec_api, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, 15)
         boite.AddStretchSpacer()
-        self.bouton_generer = wx.Button(cadre, label="Générer")
+        self.bouton_generer = wx.Button(cadre, label="Generate")
         self.bouton_generer.Bind(wx.EVT_BUTTON, self._generer)
         self.bouton_generer.Enable(self.pcb is not None)
         boite.Add(self.bouton_generer, 0)
         racine.Add(boite, 0, wx.EXPAND | wx.LEFT | wx.RIGHT | wx.TOP, 10)
 
         boutons = wx.BoxSizer(wx.HORIZONTAL)
-        ouvrir = wx.Button(self, label="Ouvrir bacs.csv")
+        ouvrir = wx.Button(self, label="Open bacs.csv")
         ouvrir.Bind(wx.EVT_BUTTON, lambda e: self._ouvrir(self.config.chemin_inventaire))
         boutons.Add(ouvrir, 0, wx.RIGHT, 8)
-        choisir = wx.Button(self, label="Choisir bacs.csv…")
-        choisir.SetToolTip("Choisir le fichier d'inventaire ; le chemin est enregistré dans config.ini.")
+        choisir = wx.Button(self, label="Choose bacs.csv…")
+        choisir.SetToolTip("Choose the stock file; its path is saved in config.ini.")
         choisir.Bind(wx.EVT_BUTTON, self._choisir_inventaire)
         boutons.Add(choisir, 0, wx.RIGHT, 8)
-        self.bouton_ibom = wx.Button(self, label="Ouvrir l'iBom")
+        self.bouton_ibom = wx.Button(self, label="Open the iBOM")
         self.bouton_ibom.Bind(wx.EVT_BUTTON, lambda e: self._ouvrir(self.rapport.html))
         boutons.Add(self.bouton_ibom, 0, wx.RIGHT, 8)
-        self.bouton_dossier = wx.Button(self, label="Ouvrir le dossier bom")
+        self.bouton_dossier = wx.Button(self, label="Open the bom folder")
         self.bouton_dossier.Bind(wx.EVT_BUTTON, lambda e: self._ouvrir(self._dossier_sortie()))
         boutons.Add(self.bouton_dossier, 0, wx.RIGHT, 8)
         boutons.AddStretchSpacer()
-        boutons.Add(wx.Button(self, wx.ID_CLOSE, "Fermer"), 0)
+        boutons.Add(wx.Button(self, wx.ID_CLOSE, "Close"), 0)
         self.Bind(wx.EVT_BUTTON, lambda e: self.EndModal(wx.ID_CLOSE), id=wx.ID_CLOSE)
         self.SetEscapeId(wx.ID_CLOSE)
         racine.Add(boutons, 0, wx.EXPAND | wx.ALL, 10)
@@ -143,35 +143,35 @@ class DialogueResultats(wx.Dialog):
         hors = [l for l in montes if l.methode == "hors_servante"]
         exclus = self.analyse.exclus
         resume = (
-            f"{n(montes)} composants à monter : {n(trouves) - n(hors)} trouvés dans l'inventaire, "
-            f"{n(hors)} hors servante ({', '.join(self.analyse.hors_servante)}), "
-            f"{n(manquants)} non trouvés  ·  {n(dnp)} non montés  ·  {len(alertes)} alerte(s)"
+            f"{n(montes)} parts to place: {n(trouves) - n(hors)} found in stock, "
+            f"{n(hors)} outside the cabinet ({', '.join(self.analyse.hors_servante)}), "
+            f"{n(manquants)} not found  ·  {n(dnp)} not placed  ·  {len(alertes)} warning(s)"
         )
         if exclus:
             resume += (
-                f"  ·  {len(exclus)} ignorés ({', '.join(self.config.prefixes_exclus)}, "
-                "absents de l'iBom et de la BOM)"
+                f"  ·  {len(exclus)} ignored ({', '.join(self.config.prefixes_exclus)}, "
+                "not in the iBOM nor the BOM)"
             )
-        resume += f"\nInventaire : {self.config.chemin_inventaire}"
+        resume += f"\nStock file: {self.config.chemin_inventaire}"
         if not Path(self.config.chemin_inventaire).exists():
-            resume += "  (introuvable : inventaire vide, utilisez « Choisir bacs.csv… »)"
+            resume += "  (not found: empty stock, use \"Choose bacs.csv…\")"
         if self.pcb is None:
-            resume += "\nLe PCB n'est pas enregistré : enregistrez-le pour pouvoir générer l'iBom."
+            resume += "\nThe PCB is not saved: save it to generate the iBOM."
         elif getattr(self.board, "IsModified", lambda: False)():
-            resume += "\nLe PCB a des modifications non enregistrées : iBom lit le fichier enregistré."
+            resume += "\nThe PCB has unsaved changes: iBom reads the saved file."
         else:
-            resume += "\niBom lit le PCB enregistré : enregistrez vos modifications avant de générer."
+            resume += "\niBom reads the saved PCB: save your changes before generating."
         self.resume.SetLabel(resume)
 
         selection = self.onglets.GetSelection()
         self.onglets.DeleteAllPages()
         self.onglets.AddPage(ListeBom(self.onglets, montes + dnp, self.config.magasin_farnell),
-                             f"Composants ({len(montes) + len(dnp)} lignes)")
+                             f"Parts ({len(montes) + len(dnp)} lines)")
         self.onglets.AddPage(ListeBom(self.onglets, manquants, self.config.magasin_farnell),
-                             f"Non trouvés ({n(manquants)})")
+                             f"Not found ({n(manquants)})")
         self.onglets.AddPage(ListeBom(self.onglets, a_referencer, self.config.magasin_farnell),
-                             f"À référencer ({len(a_referencer)} lignes)")
-        self.onglets.AddPage(self._liste_alertes(self.onglets, alertes), f"Alertes ({len(alertes)})")
+                             f"No Farnell code ({len(a_referencer)} lines)")
+        self.onglets.AddPage(self._liste_alertes(self.onglets, alertes), f"Warnings ({len(alertes)})")
         if selection != wx.NOT_FOUND:
             self.onglets.SetSelection(selection)
         elif manquants:
@@ -183,7 +183,7 @@ class DialogueResultats(wx.Dialog):
 
     def _liste_alertes(self, parent, alertes: list) -> wx.ListCtrl:
         liste = wx.ListCtrl(parent, style=wx.LC_REPORT | wx.LC_HRULES)
-        liste.InsertColumn(0, "Alerte", width=900)
+        liste.InsertColumn(0, "Warning", width=900)
         for a in alertes:
             liste.InsertItem(liste.GetItemCount(), a)
         liste.Bind(wx.EVT_KEY_DOWN, lambda e: self._copier_alertes(liste, e))
@@ -202,10 +202,10 @@ class DialogueResultats(wx.Dialog):
     def _choisir_inventaire(self, _event):
         actuel = Path(self.config.chemin_inventaire)
         with wx.FileDialog(
-            self, "Choisir le fichier d'inventaire (bacs.csv)",
+            self, "Choose the stock file (bacs.csv)",
             defaultDir=str(actuel.parent if actuel.parent.is_dir() else DOSSIER),
             defaultFile=actuel.name,
-            wildcard="Fichiers CSV (*.csv)|*.csv|Tous les fichiers (*.*)|*.*",
+            wildcard="CSV files (*.csv)|*.csv|All files (*.*)|*.*",
             style=wx.FD_OPEN | wx.FD_FILE_MUST_EXIST,
         ) as dialogue:
             if dialogue.ShowModal() != wx.ID_OK:
@@ -216,11 +216,11 @@ class DialogueResultats(wx.Dialog):
             self.config = charger_config()
             self.analyse = analyser(self.analyse.composants, self.config)
         except Exception:
-            wx.MessageBox(f"Erreur :\n\n{traceback.format_exc()}", TITRE, wx.OK | wx.ICON_ERROR, self)
+            wx.MessageBox(f"Error:\n\n{traceback.format_exc()}", TITRE, wx.OK | wx.ICON_ERROR, self)
             return
         self.rapport = None  # l'iBom généré correspond à l'ancien inventaire
         self._remplir()
-        wx.MessageBox(f"Inventaire : {chemin}\nChemin enregistré dans {fichier}.",
+        wx.MessageBox(f"Stock file: {chemin}\nPath saved in {fichier}.",
                       TITRE, wx.OK | wx.ICON_INFORMATION, self)
 
     def _dossier_sortie(self):
@@ -230,12 +230,12 @@ class DialogueResultats(wx.Dialog):
         if chemin and Path(chemin).exists():
             os.startfile(str(chemin))  # Windows : application associée (tableur, navigateur…)
         else:
-            wx.MessageBox(f"{chemin} n'existe pas.", TITRE, wx.OK | wx.ICON_INFORMATION, self)
+            wx.MessageBox(f"{chemin} does not exist.", TITRE, wx.OK | wx.ICON_INFORMATION, self)
 
     # --- Génération ----------------------------------------------------------------
 
     def _generer(self, _event):
-        etat = {"message": "Préparation…", "rapport": None, "erreur": None}
+        etat = {"message": "Preparing…", "rapport": None, "erreur": None}
         nombre_cartes = self.nb_cartes.GetValue()
         avec_api = self.avec_api.GetValue()
 
@@ -251,7 +251,7 @@ class DialogueResultats(wx.Dialog):
         fil = threading.Thread(target=travail, daemon=True)
         fil.start()
         progression = wx.ProgressDialog(
-            TITRE, "Préparation…", parent=self, style=wx.PD_APP_MODAL | wx.PD_ELAPSED_TIME | wx.PD_AUTO_HIDE,
+            TITRE, "Preparing…", parent=self, style=wx.PD_APP_MODAL | wx.PD_ELAPSED_TIME | wx.PD_AUTO_HIDE,
         )
         while fil.is_alive():
             progression.Pulse(etat["message"])
@@ -260,7 +260,7 @@ class DialogueResultats(wx.Dialog):
         progression.Destroy()
 
         if etat["erreur"]:
-            wx.MessageBox(f"Erreur pendant la génération :\n\n{etat['erreur']}", TITRE, wx.OK | wx.ICON_ERROR, self)
+            wx.MessageBox(f"Error during the generation:\n\n{etat['erreur']}", TITRE, wx.OK | wx.ICON_ERROR, self)
             return
         self.rapport = etat["rapport"]
         self._remplir()
@@ -269,17 +269,17 @@ class DialogueResultats(wx.Dialog):
     def _afficher_rapport(self, r: Rapport):
         lignes = list(r.messages)
         if r.bom_csv:
-            lignes.append(f"BOM Farnell : {r.bom_csv}")
+            lignes.append(f"Farnell BOM: {r.bom_csv}")
         if r.html:
-            lignes.append(f"iBom : {r.html}")
+            lignes.append(f"iBOM: {r.html}")
         if r.a_referencer:
-            lignes.append(f"{len(r.a_referencer)} ligne(s) sans code Farnell : voir l'onglet « À référencer ».")
+            lignes.append(f"{len(r.a_referencer)} line(s) without a Farnell code: see the \"No Farnell code\" tab.")
         icone = wx.ICON_INFORMATION if r.ibom_ok else wx.ICON_WARNING
         message = "\n".join(lignes)
         if not r.ibom_ok and r.sortie_ibom:
-            message += "\n\nDétail iBom :\n" + "\n".join(r.sortie_ibom.splitlines()[-15:])
+            message += "\n\niBom details:\n" + "\n".join(r.sortie_ibom.splitlines()[-15:])
         if r.html:
-            message += "\n\nOuvrir l'iBom maintenant ?"
+            message += "\n\nOpen the iBOM now?"
             if wx.MessageBox(message, TITRE, wx.YES_NO | icone, self) == wx.YES:
                 self._ouvrir(r.html)
         else:
@@ -363,14 +363,14 @@ class ListeBom(wx.ListCtrl):
             return
         menu = wx.Menu()
         actions = [
-            ("Copier le MPN\tCtrl+C", lambda: self._copier(lambda l: l.mpn_ou_valeur),
+            ("Copy the MPN\tCtrl+C", lambda: self._copier(lambda l: l.mpn_ou_valeur),
              any(l.mpn_ou_valeur for l in lignes)),
-            ("Copier le code Farnell", lambda: self._copier(lambda l: l.farnell), any(l.farnell for l in lignes)),
-            ("Copier les références", lambda: self._copier(lambda l: l.refs_texte), True),
-            ("Copier la ligne", lambda: self._copier(lambda l: l.texte_ligne()), True),
+            ("Copy the Farnell code", lambda: self._copier(lambda l: l.farnell), any(l.farnell for l in lignes)),
+            ("Copy the references", lambda: self._copier(lambda l: l.refs_texte), True),
+            ("Copy the line", lambda: self._copier(lambda l: l.texte_ligne()), True),
             (None, None, None),
-            (f"Chercher sur Farnell : {lignes[0].terme_recherche}" if len(lignes) == 1
-             else "Chercher sur Farnell", self._chercher, True),
+            (f"Search on Farnell: {lignes[0].terme_recherche}" if len(lignes) == 1
+             else "Search on Farnell", self._chercher, True),
         ]
         for libelle, action, actif in actions:
             if libelle is None:

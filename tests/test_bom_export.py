@@ -1,5 +1,5 @@
-from servante_ibom.bom_export import grouper
-from servante_ibom.matching import Composant, Entree, Index
+from bac2bac_kicad.bom_export import grouper
+from bac2bac_kicad.matching import Composant, Entree, Index
 
 INVENTAIRE = [
     Entree("B17", "C", "100n", "0805", "", "1414664"),
@@ -39,7 +39,7 @@ def test_alertes_regroupees_par_message():
     champs = {"Ref_manufacturer": "FC1206K50R0FST0"}
     ls = lignes([Composant(f"R{i}", "50", R0805, dict(champs)) for i in (28, 4, 29)])
     assert len(ls) == 1
-    assert ls[0].alertes_texte() == ["R4, R28, R29 : MPN FC1206K50R0FST0 : boîtier 0805 ≠ 1206 (bac A9)"]
+    assert ls[0].alertes_texte() == ["R4, R28, R29: MPN FC1206K50R0FST0: package 0805 ≠ 1206 (bin A9)"]
 
 
 def test_farnell_du_symbole_separe_les_lignes():
@@ -66,7 +66,7 @@ def test_mpn_a_copier_et_terme_de_recherche():
 
 
 def test_url_recherche():
-    from servante_ibom.farnell_api import url_recherche
+    from bac2bac_kicad.farnell_api import url_recherche
 
     assert url_recherche("résistance 22k 0805") == "https://fr.farnell.com/search?st=r%C3%A9sistance%2022k%200805"
     assert url_recherche("RC0805FR-0710KL") == "https://fr.farnell.com/search?st=RC0805FR-0710KL"
@@ -76,7 +76,7 @@ def test_url_recherche():
 
 from types import SimpleNamespace as Produit
 
-from servante_ibom.bom_export import (
+from bac2bac_kicad.bom_export import (
     completer_farnell,
     ecrire_bom_farnell,
     ecrire_extra_data,
@@ -107,10 +107,10 @@ def test_completer_farnell_et_controle_de_coherence():
     messages = completer_farnell(ls, chercher)
     par_ref = {l.refs[0]: l for l in ls}
     assert (par_ref["D1"].farnell, par_ref["D1"].source_farnell) == ("2101838", "api")
-    assert par_ref["C5"].farnell == "" and "valeur 0.1µF ≠ 47p" in " ".join(par_ref["C5"].alertes)
-    assert par_ref["C7"].farnell == "" and "boîtier 1206 ≠ 0805" in " ".join(par_ref["C7"].alertes)
+    assert par_ref["C5"].farnell == "" and "value 0.1µF ≠ 47p" in " ".join(par_ref["C5"].alertes)
+    assert par_ref["C7"].farnell == "" and "package 1206 ≠ 0805" in " ".join(par_ref["C7"].alertes)
     assert "R7" not in " ".join(cherches)
-    assert messages[0] == "1 code(s) Farnell trouvé(s) par l'API."
+    assert messages[0] == "1 Farnell code(s) found with the API."
     assert [l.refs[0] for l in lignes_a_referencer(ls)] == ["C5", "C7", "R7", "U1"]
 
 
@@ -120,7 +120,7 @@ def test_completer_farnell_api_en_panne():
     def panne(mpn):
         raise RuntimeError("API Farnell injoignable")
 
-    assert completer_farnell(ls, panne) == ["Recherche Farnell interrompue : API Farnell injoignable"]
+    assert completer_farnell(ls, panne) == ["Farnell search interrupted: API Farnell injoignable"]
 
 
 def test_test_points_regroupes_par_mpn():
@@ -137,13 +137,13 @@ def test_bom_farnell_csv(tmp_path):
     f = tmp_path / "bom.csv"
     assert ecrire_bom_farnell(f, ls, nombre_cartes=5) == 2
     contenu = f.read_text(encoding="utf-8-sig").splitlines()
-    assert contenu[0].startswith("Code Farnell,Quantité,Qté par carte")
+    assert contenu[0].startswith("Farnell code,Quantity,Qty per board")
     assert contenu[1] == '1414664,10,2,"C1, C2",100n,0805,,Capacitor_SMD:C_0805_2012Metric,,B17'
     assert contenu[2].startswith(",5,1,R7,22k")  # sans code : gardé, après
 
 
 def test_extra_data_ibom(tmp_path):
-    from servante_ibom.lancer_ibom import commande_ibom  # noqa: F401  (import sans KiCad)
+    from bac2bac_kicad.lancer_ibom import commande_ibom  # noqa: F401  (import sans KiCad)
 
     ls = lignes([Composant("C1", "100n", C0805, {"Ref_manufacturer": "GRM"}),
                  Composant("C9", "DNP", C0805)])
@@ -158,19 +158,19 @@ def test_extra_data_ibom(tmp_path):
         champs[comp.attributes["ref"].value] = {
             fld.attributes["name"].value: "".join(n.data for n in fld.childNodes) for fld in comp.getElementsByTagName("field")
         }
-    assert champs["C1"] == {"Ref_manufacturer": "GRM", "Bac": "B17", "Farnell": "1414664", "MPN": "GRM"}
-    assert champs["C9"]["kicad_dnp"] == "DNP" and champs["C9"]["Bac"] == "DNP"
+    assert champs["C1"] == {"Ref_manufacturer": "GRM", "Bin": "B17", "Farnell": "1414664", "MPN": "GRM"}
+    assert champs["C9"]["kicad_dnp"] == "DNP" and champs["C9"]["Bin"] == "DNP"
 
 
 def test_commande_ibom():
     from pathlib import Path
 
-    from servante_ibom.lancer_ibom import commande_ibom
+    from bac2bac_kicad.lancer_ibom import commande_ibom
 
     cmd = commande_ibom(Path("py.exe"), Path("gen.py"), Path("carte.kicad_pcb"), Path("x.xml"), Path("bom"), "carte_ibom")
     assert cmd[:3] == ["py.exe", "gen.py", "carte.kicad_pcb"]
     assert "--use-ini" in cmd and "--no-browser" in cmd
-    assert cmd[cmd.index("--show-fields") + 1] == "Value,Footprint,Bac,Farnell,MPN"
+    assert cmd[cmd.index("--show-fields") + 1] == "Value,Footprint,Bin,Farnell,MPN"
     assert cmd[cmd.index("--dnp-field") + 1] == "kicad_dnp"
     assert cmd[cmd.index("--name-format") + 1] == "carte_ibom"
 
@@ -199,8 +199,8 @@ def test_verifier_farnell_garde_les_codes_valides_et_remplace_les_perimes():
     par_ref = {l.refs[0]: l for l in ls}
     assert (par_ref["C1"].farnell, par_ref["U1"].farnell) == ("1414664", "2101838")
     assert par_ref["U2"].farnell == "" and "NO_LONGER_MANUFACTURED" in " ".join(par_ref["U2"].alertes)
-    assert par_ref["R9"].farnell == "" and "introuvable" in " ".join(par_ref["R9"].alertes)
-    assert messages == ["4 code(s) Farnell existant(s) vérifié(s), 2 périmé(s)."]
+    assert par_ref["R9"].farnell == "" and "not found" in " ".join(par_ref["R9"].alertes)
+    assert messages == ["4 existing Farnell code(s) checked, 2 outdated."]
 
     # Seuls les codes périmés sont recherchés par MPN ; un remplaçant périmé n'est pas retenu.
     cherches = []
@@ -225,5 +225,5 @@ def test_verifier_farnell_api_en_panne_garde_les_codes():
     def panne(code):
         raise RuntimeError("API Farnell injoignable")
 
-    assert verifier_farnell(ls, panne) == ["Vérification des codes Farnell interrompue : API Farnell injoignable"]
+    assert verifier_farnell(ls, panne) == ["Check of the Farnell codes interrupted: API Farnell injoignable"]
     assert ls[0].farnell == "1414664"

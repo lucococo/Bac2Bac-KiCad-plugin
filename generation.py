@@ -68,7 +68,7 @@ def noms_sorties(pcb: Path, config: Config) -> Dict[str, Path]:
         "dossier": dossier,
         "ibom": dossier / f"{nom}_ibom.html",
         "bom_csv": dossier / f"{nom}_bom_farnell.csv",
-        "extra_data": dossier / f"{nom}_servante.xml",
+        "extra_data": dossier / f"{nom}_bins.xml",
     }
 
 
@@ -93,25 +93,25 @@ def generer(
     if utiliser_api:
         client = client_depuis_config(config)
         if client.disponible:
-            progression("Vérification des codes Farnell existants…")
+            progression("Checking the existing Farnell codes…")
             rapport.messages += verifier_farnell(analyse.lignes, client.verifier_code)
-            progression("Recherche des codes Farnell manquants…")
+            progression("Searching for the missing Farnell codes…")
 
             rapport.messages += completer_farnell(analyse.lignes, client.code_pour_mpn)
         else:
-            rapport.messages.append("API Farnell non configurée : codes manquants non cherchés.")
+            rapport.messages.append("Farnell API not set up: missing codes not searched.")
     rapport.a_referencer = lignes_a_referencer(analyse.lignes)
 
-    progression("Écriture de la BOM Farnell…")
+    progression("Writing the Farnell BOM…")
     n = ecrire_bom_farnell(sorties["bom_csv"], analyse.lignes, nombre_cartes)
     rapport.bom_csv = sorties["bom_csv"]
-    rapport.messages.append(f"BOM Farnell : {n} lignes, quantités pour {nombre_cartes} carte(s).")
+    rapport.messages.append(f"Farnell BOM: {n} lines, quantities for {nombre_cartes} board(s).")
 
     ecrire_extra_data(sorties["extra_data"], analyse.lignes, analyse.champs_par_ref)
     rapport.extra_data = sorties["extra_data"]
 
     if avec_ibom:
-        progression("Génération de l'iBom…")
+        progression("Generating the iBOM…")
         try:
             commande = commande_ibom(
                 trouver_python(config.python_kicad),
@@ -130,5 +130,5 @@ def generer(
             rapport.html = sorties["ibom"]
         else:
             rapport.ibom_ok = False
-            rapport.messages.append("iBom a échoué (voir le détail).")
+            rapport.messages.append("iBom failed (see the details).")
     return rapport

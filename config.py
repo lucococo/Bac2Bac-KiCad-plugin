@@ -1,7 +1,7 @@
 """Lecture et écriture de config.ini.
 
 Les données de l'utilisateur (config.ini, cache Farnell, et bacs.csv si son chemin est relatif)
-sont dans un dossier utilisateur, %APPDATA%/servante_ibom, et non dans le dossier du plugin :
+sont dans un dossier utilisateur, %APPDATA%/bac2bac_kicad, et non dans le dossier du plugin :
 le gestionnaire de plugins de KiCad (PCM) efface ce dernier à chaque mise à jour.
 Un config.ini déjà présent dans le dossier du plugin (installation par jonction) reste lu.
 """
@@ -19,21 +19,28 @@ DOSSIER_PLUGIN = Path(__file__).resolve().parent
 
 
 def dossier_utilisateur() -> Path:
-    """Dossier des données de l'utilisateur (SERVANTE_IBOM_DOSSIER pour le remplacer)."""
-    if os.environ.get("SERVANTE_IBOM_DOSSIER"):
-        return Path(os.environ["SERVANTE_IBOM_DOSSIER"])
+    """Dossier des données de l'utilisateur (BAC2BAC_KICAD_DIR pour le remplacer)."""
+    if os.environ.get("BAC2BAC_KICAD_DIR"):
+        return Path(os.environ["BAC2BAC_KICAD_DIR"])
     if os.environ.get("APPDATA"):
-        return Path(os.environ["APPDATA"]) / "servante_ibom"
-    return Path.home() / ".config" / "servante_ibom"
+        return Path(os.environ["APPDATA"]) / "bac2bac_kicad"
+    return Path.home() / ".config" / "bac2bac_kicad"
+
+
+def ancien_dossier_utilisateur() -> Path:
+    """Dossier des versions 1.0 du plugin, encore utilisé tant que l'utilisateur en a un."""
+    return dossier_utilisateur().with_name("servante_ibom")
 
 
 def fichier_config() -> Path:
-    """config.ini en usage : celui du dossier utilisateur, sinon l'ancien du dossier du plugin,
-    sinon celui (à créer) du dossier utilisateur."""
+    """config.ini en usage : celui du dossier utilisateur, sinon celui de l'ancien dossier utilisateur
+    (servante_ibom) ou du dossier du plugin, sinon celui (à créer) du dossier utilisateur."""
     utilisateur = dossier_utilisateur() / "config.ini"
-    ancien = DOSSIER_PLUGIN / "config.ini"
-    if not utilisateur.exists() and ancien.exists():
-        return ancien
+    anciens = (ancien_dossier_utilisateur() / "config.ini", DOSSIER_PLUGIN / "config.ini")
+    if not utilisateur.exists():
+        for ancien in anciens:
+            if ancien.exists():
+                return ancien
     return utilisateur
 
 

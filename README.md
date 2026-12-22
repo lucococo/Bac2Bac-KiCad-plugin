@@ -2,9 +2,9 @@
 
 KiCad PCB-editor plugin, companion of the [Bac2Bac](https://github.com/lucococo/Bac2Bac) desktop app.
 
-For the open board, it finds the bin (*bac*) of every part in the component cabinet (*servante*) and its Farnell order code, then generates:
+For the open board, it finds the bin of every part in the component cabinet and its Farnell order code, then generates:
 
-- an **[InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom)** with extra *Bac*, *Farnell* and *MPN* columns — open it in Bac2Bac to see the BOM, the cabinet and the PCB together;
+- an **[InteractiveHtmlBom](https://github.com/openscopeproject/InteractiveHtmlBom)** with extra *Bin*, *Farnell* and *MPN* columns — open it in Bac2Bac to see the BOM, the cabinet and the PCB together;
 - a **Farnell BOM** (`.csv`) ready to import into a Farnell basket, quantities multiplied by the number of boards.
 
 The stock list is the same plain CSV file (`bacs.csv`) that Bac2Bac reads and writes. Nothing is ever written to your `.kicad_sch` or `.kicad_pcb`.
@@ -21,13 +21,11 @@ The stock list is the same plain CSV file (`bacs.csv`) that Bac2Bac reads and wr
 2. In KiCad: *Plugin and Content Manager › Install from File…* and pick the zip.
 3. In the PCB editor, the **Bac2Bac KiCad plugin** button appears in the toolbar (otherwise: *Tools › External Plugins › Refresh Plugins*).
 
-The plugin's interface is in French.
-
 ## Setup
 
-Click the toolbar button, then **Choisir bacs.csv…** and pick your stock file (it can be on a network share or OneDrive, to share it with Bac2Bac and other users).
+Click the toolbar button, then **Choose bacs.csv…** and pick your stock file (it can be on a network share or OneDrive, to share it with Bac2Bac and other users).
 
-Settings are stored in `%APPDATA%\servante_ibom\config.ini`, so they survive plugin updates. To use the Farnell API, open that file and fill in:
+Settings are stored in `%APPDATA%\bac2bac_kicad\config.ini`, so they survive plugin updates. The settings of version 1.0, in `%APPDATA%\servante_ibom`, are still used if you have them. To use the Farnell API, open that file and fill in:
 
 ```ini
 [farnell]
@@ -41,7 +39,7 @@ All the settings are described in [`config.example.ini`](config.example.ini): nu
 
 1. Save the board (iBom reads the saved `.kicad_pcb`).
 2. Click the toolbar button: the window lists every part with its bin, MPN and Farnell code. Parts not found are marked `?`.
-3. Set the number of boards and click **Générer**: the files are written to the `bom/` folder next to the board:
+3. Set the number of boards and click **Generate**: the files are written to the `bom/` folder next to the board:
    - `<board>_ibom.html` — the iBom, with your own iBom settings kept;
    - `<board>_bom_farnell.csv` — lines with a Farnell code first, then the parts still to be referenced.
 
@@ -90,9 +88,10 @@ python ajout.py
 
 ## Development
 
-- `pytest` from this folder (the folder is the `servante_ibom` Python package; tests do not need KiCad).
+- `pytest` from this folder (the folder is a Python package, so clone it as `bac2bac_kicad`: `git clone https://github.com/lucococo/Bac2Bac-KiCad-plugin bac2bac_kicad`; tests do not need KiCad).
 - `installer.bat` links this folder into KiCad's plugin folder, so edits are picked up after *Refresh Plugins*.
 - `construire_paquet.py`, run with KiCad's `python.exe`, builds the Plugin and Content Manager package in `dist/`. The version is `__version__` in `__init__.py`.
+- To publish a release, set `__version__`, commit, then `git tag v1.1.0` and `git push origin main v1.1.0`: GitHub Actions runs the tests, builds the package and publishes it.
 
 KiCad 11 will remove the SWIG Python API used to read the footprints: all KiCad access is isolated in `kicad_adapter.py`.
 
