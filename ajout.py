@@ -30,7 +30,6 @@ from pathlib import Path
 from typing import Callable, Dict, Iterable, Optional
 
 from .inventaire import (
-    BAC_CARTE,
     Inventaire,
     InventaireModifie,
     charger,
@@ -39,6 +38,7 @@ from .inventaire import (
     formater_valeur,
 )
 from .farnell_api import FarnellErreur, client_depuis_config, est_code_farnell, recherche_pour_ajout
+from .journal import log_additions
 from .matching import (
     Entree,
     TYPES_PASSIFS,
@@ -186,6 +186,10 @@ class Saisie:
             self.sortie(f"  {exc} Ligne non ajoutée, recommencez cette saisie.")
             return None
         self.nb_ajouts += 1
+        try:
+            log_additions(self.chemin, [ligne])
+        except OSError as exc:
+            self.sortie(f"  Ligne ajoutée, mais le journal n'a pas pu être écrit : {exc}")
         self.sortie(f"  Ajouté : {ligne.bac} | {decrire(ligne)}")
         return ligne
 
@@ -288,8 +292,9 @@ class Saisie:
         return criteres
 
     def _choisir_bac(self, inv: Inventaire, type_: str, valeur: str) -> str:
-        if type_ in self.hors_servante:  # connecteurs : jamais dans la servante
-            propose = BAC_CARTE
+        hors = {normaliser_type(t) for t in inv.types_hors_servante(self.hors_servante)}
+        if type_ in hors:  # connecteurs : jamais dans la servante
+            propose = inv.bac_hors_servante
         else:
             propose = inv.proposer_bac(type_, valeur) or ""
         if not propose:
@@ -299,8 +304,8 @@ class Saisie:
             if not bac:
                 return ""
             d = decouper_bac(bac)
-            if d and d[1] > inv.bacs_par_tiroir:
-                self.sortie(f"  Le tiroir {d[0]} n'a que {inv.bacs_par_tiroir} bacs.")
+            if d and d[1] > inv.capacite(d[0]):
+                self.sortie(f"  Le tiroir {d[0]} n'a que {inv.capacite(d[0])} bacs.")
                 if not self.oui("Utiliser ce bac quand même ?"):
                     continue
             occupants = inv.occupants(bac)

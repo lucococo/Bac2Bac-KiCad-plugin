@@ -5,3 +5,6 @@ __pycache__/
 farnell_cache.json
 dist/
 *.tmp
+bacs.csv
+*.cabinet.json
+*.journal.md

@@ -502,6 +502,7 @@ class Resultat:
     candidats: List[Entree] = field(default_factory=list)
     methode: str = ""  # "mpn", "farnell", "triplet", "valeur", "hors_servante", "non_monte" ou "" si non trouvé
     alertes: List[str] = field(default_factory=list)  # incohérences à signaler
+    bac_hors_servante: str = BAC_HORS_SERVANTE
 
     @property
     def trouve(self) -> bool:
@@ -518,7 +519,7 @@ class Resultat:
         if self.methode == "non_monte":
             return "DNP"
         if self.methode == "hors_servante":
-            return BAC_HORS_SERVANTE
+            return self.bac_hors_servante
         if not self.candidats:
             return "?"
         bacs = list(dict.fromkeys(e.bac for e in self.candidats))
@@ -587,10 +588,12 @@ def incoherences(composant: Composant, entree: Entree) -> Tuple[List[str], List[
 class Index:
     """Index de l'inventaire, construit une fois puis interrogé pour chaque composant."""
 
-    def __init__(self, entrees: Iterable[Entree], hors_servante: Iterable[str] = ()):
+    def __init__(self, entrees: Iterable[Entree], hors_servante: Iterable[str] = (),
+                 bac_hors_servante: str = BAC_HORS_SERVANTE):
         """`hors_servante` : types (préfixes de référence, « J »…) jamais rangés dans la servante :
         bac CARTE d'office ; l'inventaire ne sert qu'à retrouver leur code Farnell."""
         self.entrees = list(entrees)
+        self.bac_hors_servante = bac_hors_servante
         self.hors_servante = frozenset(normaliser_type(t) for t in hors_servante)
         self.par_mpn: Dict[str, List[Entree]] = defaultdict(list)
         self.par_farnell: Dict[str, List[Entree]] = defaultdict(list)
@@ -615,7 +618,7 @@ class Index:
             return Resultat(composant, methode="non_monte")
         r = self._chercher(composant)
         if composant.type in self.hors_servante:
-            return Resultat(composant, r.candidats, "hors_servante", r.alertes)
+            return Resultat(composant, r.candidats, "hors_servante", r.alertes, self.bac_hors_servante)
         return r
 
     def _chercher(self, composant: Composant) -> Resultat:

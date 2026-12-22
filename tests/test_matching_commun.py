@@ -30,8 +30,11 @@ def test_boitier(empreinte, boitier):
 @pytest.mark.parametrize("cas", CAS["parts"], ids=lambda c: c["name"])
 def test_composant(cas):
     champs = {"MPN": cas.get("mpn", ""), "Farnell": cas.get("farnell", "")}
-    r = Index(Entree(**e) for e in CAS["stock"]).chercher(
+    r = Index((Entree(**e) for e in CAS["stock"]), CAS["outsideTypes"]).chercher(
         Composant(cas["ref"], cas["value"], cas["footprint"], champs)
     )
     assert [e.bac for e in r.candidats] == cas["bins"], r.alertes
-    assert r.methode in METHODES[cas["via"]]
+    if cas.get("outside"):
+        assert (r.methode, r.bac) == ("hors_servante", "CARTE")
+    else:
+        assert r.methode in METHODES[cas["via"]]

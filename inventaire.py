@@ -19,6 +19,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import List, Optional, Union
 
+from .cabinet import Cabinet, load_cabinet
 from .matching import (
     BAC_HORS_SERVANTE,
     CRITERES,
@@ -44,7 +45,7 @@ BAC_CARTE = BAC_HORS_SERVANTE
 #: Nombre de bacs par tiroir (surchargé par config.ini).
 BACS_PAR_TIROIR = 42
 
-_RE_BAC_SERVANTE = re.compile(r"([A-Z])(\d+)")
+_RE_BAC_SERVANTE = re.compile(r"([A-Z]+)(\d+)")  # comme l'application : « AA3 » est un bac
 
 
 class InventaireModifie(RuntimeError):
@@ -121,11 +122,26 @@ class Inventaire:
     entete: List[str] = field(default_factory=lambda: list(COLONNES + COLONNES_CRITERES))
     fin_ligne: str = "\n"
     bacs_par_tiroir: int = BACS_PAR_TIROIR
+    cabinet: Optional[Cabinet] = None  # réglages partagés avec l'application, s'il y en a
     _octets: Optional[bytes] = field(default=None, repr=False)  # contenu lu, None si absent
     _a_ecrire: List[Entree] = field(default_factory=list, repr=False)
 
     def index(self, hors_servante=()) -> Index:
-        return Index(self.entrees, hors_servante)
+        return Index(self.entrees, self.types_hors_servante(hors_servante), self.bac_hors_servante)
+
+    # --- Réglages de la servante : ceux de l'application (bacs.cabinet.json), sinon config.ini ---
+
+    def types_hors_servante(self, defaut=()) -> tuple:
+        return self.cabinet.outside_types if self.cabinet else tuple(defaut)
+
+    @property
+    def bac_hors_servante(self) -> str:
+        return self.cabinet.outside_label if self.cabinet else BAC_CARTE
+
+    def capacite(self, tiroir: str) -> int:
+        """Nombre de bacs du tiroir."""
+        capacites = self.cabinet.capacities if self.cabinet else {}
+        return capacites.get(tiroir, self.bacs_par_tiroir)
 
     def colonnes_criteres(self) -> List[str]:
         """Critères complémentaires présents dans l'en-tête (les seuls qu'on peut écrire)."""
@@ -176,7 +192,7 @@ class Inventaire:
             for e in self.entrees
             if decouper_bac(e.bac) and decouper_bac(e.bac)[0] == tiroir
         }
-        return [f"{tiroir}{n}" for n in range(1, self.bacs_par_tiroir + 1) if n not in occupes]
+        return [f"{tiroir}{n}" for n in range(1, self.capacite(tiroir) + 1) if n not in occupes]
 
     def proposer_bac(self, type_: str, valeur: str = "") -> Optional[str]:
         """Bac libre proposé pour un nouveau composant.
@@ -188,10 +204,11 @@ class Inventaire:
         tiroir = self.tiroir_du_type(type_)
         if tiroir is None or not self.bacs_libres(tiroir):
             utilises = self.tiroirs_utilises()
-            for lettre in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+            existants = list(self.cabinet.capacities) if self.cabinet else []
+            for lettre in existants or "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
                 if lettre not in utilises:
                     return f"{lettre}1"
-            for lettre in utilises:
+            for lettre in existants or utilises:
                 libres = self.bacs_libres(lettre)
                 if libres:
                     return libres[0]
@@ -353,8 +370,9 @@ def _decoder(donnees: bytes) -> tuple:
 def charger(chemin: Union[str, Path], bacs_par_tiroir: int = BACS_PAR_TIROIR) -> Inventaire:
     """Charge bacs.csv. Un fichier absent donne un inventaire vide (créé à la sauvegarde)."""
     chemin = Path(chemin)
+    cabinet = load_cabinet(chemin)
     if not chemin.exists():
-        return Inventaire(chemin, bacs_par_tiroir=bacs_par_tiroir)
+        return Inventaire(chemin, bacs_par_tiroir=bacs_par_tiroir, cabinet=cabinet)
 
     octets = chemin.read_bytes()
     texte, encodage = _decoder(octets)
@@ -367,6 +385,7 @@ def charger(chemin: Union[str, Path], bacs_par_tiroir: int = BACS_PAR_TIROIR) ->
         encodage,
         fin_ligne=fin_ligne,
         bacs_par_tiroir=bacs_par_tiroir,
+        cabinet=cabinet,
         _octets=octets,
     )
 

@@ -62,6 +62,12 @@ The Bac2Bac app uses the same rules. Both are tested with the same cases, `tests
 
 In order: the `Farnell` field of the symbol, the `farnell` column of the bin, then a search by MPN with the API (in stock, cut tape, smallest minimum order). Existing codes are checked with the API: obsolete or unknown codes are reported and replaced. API answers are cached, so the plugin also works offline.
 
+### Settings shared with the app
+
+The Bac2Bac app keeps the cabinet setup in `bacs.cabinet.json`, next to `bacs.csv`. The plugin reads it: size of each drawer (to suggest a free bin), and which parts are always kept outside the cabinet (connectors). Without this file, the plugin uses `bacs_par_tiroir` and `hors_servante` of `config.ini`.
+
+Parts added with `ajout.py` are also written in `bacs.journal.md`, the journal of changes of the app.
+
 ## `bacs.csv`
 
 ```csv
